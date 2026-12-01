@@ -2,6 +2,10 @@
 
 What each ml-ship version changed.
 
+## 0.8.1
+
+- pr-gate's `watch_ci` node names its watcher (by default `pr-facts.ts --wait`) and stops any watcher already running, the agent's own included, so a hand-written poll loop that fails silently no longer stands in for it.
+
 ## 0.8.0
 
 - pr-gate checks a major dependency bump past its types: each breaking change the upstream notes list maps to a call site or 'not used', and the new peers are checked against what the workspace declares, since bun and npm install a missing peer silently.

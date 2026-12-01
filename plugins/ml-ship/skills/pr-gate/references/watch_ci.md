@@ -1,5 +1,7 @@
 # watch_ci
 
+`--wait`'s exit codes cover green, red, nothing ran and still running, and any other exit carries its output, so however it ends, you hear of it. A hand-written poll loop can fail on every poll without a word (its errors go to stderr) and never settle.
+
 Watching asks for no judgment and fills your context. Dispatch one background subagent one step below your top model tier, with this brief:
 
 ```text
