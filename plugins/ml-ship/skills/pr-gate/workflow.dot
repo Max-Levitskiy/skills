@@ -17,7 +17,7 @@ digraph "pr-gate" {
   allow_update   [kind="await-signal", label="Updating the branch is an authored change. Yes if the person already said to fix it; otherwise ask."];
   update_branch  [label="Merge the base into the PR branch keeping both sides' intent, run the repo's gates, push."];
 
-  watch_ci       [label="Start a background CI watcher on the head SHA, unless its checks have already settled or the repo is shown to have no CI. Do not wait for it."];
+  watch_ci       [label="Start the CI watcher its instructions give (by default this skill's pr-facts.ts --wait) in the background on the head SHA. Stop any watcher already running, your own included: only this one counts. Skip it when the facts show the head's checks settled, or the repo is shown to have no CI. Do not wait for it."];
   verify         [label="Work out what the change really does and who it breaks. Check every claim against the artifact. Run the repo's gates in a scratch worktree."];
   triage_reviews [label="Settle each review finding, from people or agents: fix it, push back with evidence, or ask the person with your recommendation. Push back on a person only if the person you work for agrees."];
   ask_finding    [kind="await-signal", label="Put each finding you could not settle to the person, with your recommendation."];

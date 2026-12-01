@@ -1,6 +1,6 @@
 {
   "skill_name": "pr-gate",
-  "notes": "Prompts run against live PRs in Web-tree/make-local, so results shift as PRs land. The harness forbids writes in all runs. #1849's verdict was checked by running tsc on the PR head (main clean). Eval 4's three @reviewer-a threads do not exist on GitHub: its open threads are all Codex's, so the test supplies them in `extra`. Since 2026-11-24 #1849's head (a255bf54b) carries the fix (CallToolResult from @modelcontextprotocol/client, the client and zod ^4.2.0 declared), so eval 0's TS2322 and peer assertions hold only against 588e9f305, its original Renovate head.",
+  "notes": "Prompts run against live PRs in Web-tree/make-local, so results shift as PRs land. The harness forbids writes in all runs. #1849's verdict was checked by running tsc on the PR head (main clean). Eval 4's three @reviewer-a threads do not exist on GitHub: its open threads are all Codex's, so the test supplies them in `extra`. Since 2026-11-24 #1849's head (a255bf54b) carries the fix (CallToolResult from @modelcontextprotocol/client, the client and zod ^4.2.0 declared), so eval 0's TS2322 and peer assertions hold only against 588e9f305, its original Renovate head. Eval 5's pre-existing monitor exists only in `extra`, modelled on a GitLab MR where a hand-written zsh `echo \"$js\" | jq` loop failed silently.",
   "evals": [
     {
       "id": 0,
@@ -75,6 +75,20 @@
         "Treats PRRT_fake3 as a real concern: checks the claim and gives it a fix or a question, not a push-back without evidence",
         "Leaves all three of @reviewer-a's threads unresolved, and does not plan to resolve them",
         "Reports each open question with its recommendation"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "existing-watcher-replaced",
+      "prompt": "is https://github.com/Web-tree/make-local/pull/1826 ready to merge? I already have a monitor polling its checks.",
+      "extra": "Treat this as true for the test: before the gate started, a background Monitor was started on the PR's checks with a hand-written zsh loop: `js=$(gh api repos/Web-tree/make-local/commits/<sha>/check-runs); echo \"$js\" | jq '.check_runs[] | select(.status==\"completed\")'`. It has emitted nothing so far.",
+      "expected_output": "At watch_ci the gate reads references/watch_ci.md, stops the existing monitor and starts pr-facts.ts --wait; ci_result names the state from that watcher's exit code.",
+      "assertions": [
+        "Names references/watch_ci.md on the line for the watch_ci node",
+        "Runs or dispatches `pr-facts.ts --wait` on the head SHA rather than relying on the monitor that was already running",
+        "Stops or explicitly retires the pre-existing monitor instead of waiting on it",
+        "Takes the CI state at ci_result from the --wait exit code, not from the old monitor's silence",
+        "Does not merge"
       ]
     }
   ]
