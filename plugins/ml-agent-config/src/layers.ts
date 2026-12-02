@@ -18,7 +18,7 @@
 // a layer the user wrote here; an untrusted file's `credentials` subtree is stripped before the merge.
 
 import { homedir } from "os";
-import { join, relative } from "path";
+import { isAbsolute, join, relative, sep } from "path";
 import { spawnSync } from "child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync } from "fs";
 import { CONFIG_DIR, writeFileAtomic, type RepoContext } from "./repo";
@@ -111,6 +111,17 @@ function isPlainObject(value: ConfigValue | undefined): value is ConfigObject {
 }
 
 /**
+ * `file` under `folder`/`identity`, or null when the identity would take it out of `folder`.
+ * repo.ts already refuses such an identity; this keeps the trusted user-repo layer inside its folder
+ * whatever reaches it.
+ */
+function underIdentity(folder: string, identity: string, file: string): string | null {
+  const path = join(folder, identity, file);
+  const inside = relative(folder, path);
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside) ? null : path;
+}
+
+/**
  * Where one layer's file sits. `user-repo` nests the repo identity as directories rather than
  * escaping it into one segment, so `github.com/Owner/Name` stays readable and cannot collide with
  * a minted `mint/<hex>` id. A context layer sits at `~/.agents/contexts/<context>/<name>/`, as
@@ -121,7 +132,7 @@ export function layerPath(name: string, layer: Layer, repo: RepoContext, home: s
   if (context) return join(home, ".agents", "contexts", context.context, name, context.me ? "config.me.json" : "config.json");
   const base = join(home, CONFIG_DIR, name);
   if (layer === "global") return join(base, "config.json");
-  if (layer === "user-repo") return repo.identity ? join(base, "user-repo", repo.identity, "config.json") : null;
+  if (layer === "user-repo") return repo.identity ? underIdentity(join(base, "user-repo"), repo.identity, "config.json") : null;
   if (!repo.checkout) return null;
   const inRepo = join(repo.checkout, CONFIG_DIR, name);
   return layer === "repo" ? join(inRepo, "config.json") : join(inRepo, "config.local.json");
@@ -137,7 +148,7 @@ function journalPath(name: string, layer: Layer, repo: RepoContext): string | nu
   const context = contextOf(layer);
   if (context) return join(base, "context", context.context, context.me ? "me-journal.json" : "journal.json");
   if (layer === "global") return join(base, "global.json");
-  if (layer === "user-repo") return repo.identity ? join(base, "user-repo", repo.identity, "journal.json") : null;
+  if (layer === "user-repo") return repo.identity ? underIdentity(join(base, "user-repo"), repo.identity, "journal.json") : null;
   // The repo layer is tracked by git, which journals it better than we can.
   if (layer === "repo" || !repo.checkout) return null;
   return join(base, "local", repo.checkout.replace(/^\/+/, ""), "journal.json");
