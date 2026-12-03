@@ -59,6 +59,24 @@ interface Registry {
   repos: Record<string, RegistryEntry>;
 }
 
+/** The only id `registerRepo` mints; a committed id of any other shape is not an identity. */
+const MINTED_ID = /^mint\/[0-9a-f]{12}$/;
+
+/**
+ * Whether `identity` can name directories under a user-side folder without leaving it. The
+ * user-repo layer and its journal nest the identity as path segments, and a minted id is read from
+ * a committed file, so a `..`, an empty or `.` segment, a backslash or a NUL would let a repository
+ * point the trusted user-repo layer at a file of its choosing. One leading slash is allowed: a
+ * local-path origin normalises to its absolute path, which `join` keeps under the folder.
+ */
+export function safeIdentity(identity: string): boolean {
+  if (/[\\\0]/.test(identity)) return false;
+  return identity
+    .replace(/^\//, "")
+    .split("/")
+    .every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
 /**
  * `git@github.com:Owner/Name.git` and `https://github.com/Owner/Name` are the same repository, so
  * both normalise to `github.com/Owner/Name`. Only the host is lowercased — forge path segments are
@@ -72,10 +90,11 @@ export function normaliseRemote(url: string): string | null {
   const scp = /^(?:[^@/]+@)?([^/:]+):(.+)$/.exec(rest);
   const scheme = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(rest);
   const matched = scheme ?? (rest.includes("://") ? null : scp);
-  if (!matched) return isAbsolute(rest) ? rest : null;
+  if (!matched) return isAbsolute(rest) && safeIdentity(rest) ? rest : null;
 
   const [, host, path] = matched;
-  return `${host.toLowerCase()}/${path.replace(/^\/+/, "")}`;
+  const identity = `${host.toLowerCase()}/${path.replace(/^\/+/, "")}`;
+  return safeIdentity(identity) ? identity : null;
 }
 
 export function git(args: string[], cwd: string): string | null {
@@ -93,13 +112,17 @@ function readRegistry(): Registry {
   }
 }
 
-/** The minted id a no-origin repository committed for itself, if it has one. */
-function mintedIdentity(checkout: string): string | null {
+/**
+ * The minted id a no-origin repository committed for itself, if it has one. The file is committed,
+ * so anyone who can push decides what it says: only the exact `mint/<12 hex>` shape is taken.
+ */
+export function mintedIdentity(checkout: string): string | null {
   try {
     const own = JSON.parse(readFileSync(join(checkout, CONFIG_DIR, "agent-config", "config.json"), "utf8")) as {
       repo?: { id?: string };
     };
-    return own.repo?.id ?? null;
+    const id = own.repo?.id;
+    return typeof id === "string" && MINTED_ID.test(id) ? id : null;
   } catch {
     return null;
   }
