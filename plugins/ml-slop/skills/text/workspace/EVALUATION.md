@@ -96,6 +96,30 @@ These fixtures are original and test `ml-slop`'s own preservation contract; the
 external results do not prove this skill improves until the paired harness run
 is completed.
 
+## Added controls: 2026-12-07
+
+`german_language_positive_control` and
+`mixed_language_quote_negative_control` are a paired source-language fidelity
+check. The first requires fix mode to remove generic framing from a German
+project update while preserving its numbers, scope, and German language. The
+second requires a clean German incident note to remain unchanged in substance,
+including an English interface label quoted inside it.
+
+The pair is informed by `write-without-ai-slop` 0.7.0, merged 2026-12-01. That
+release added explicit source-language rules and 20 German cases after its
+first evaluation found language drift and mixed-language failures. Its final
+published run reports 55/57 passing model/case combinations, 58/60 agreement
+between two judges, and all 13 deterministic exact checks passing. The authors
+also disclose two rule-tuning rounds, a partly held-out synthetic set, one run
+per model, provider-matched judges, and a single German reviewer. See the
+[`0.7.0` evaluation](https://github.com/denizsafak/write-without-ai-slop/blob/b3d2f452a5f9bd0a836c9ddfb1c3bd9138164c87/evals/README.md).
+
+These two fixtures are original. The external result justifies an explicit
+language-preservation boundary and paired coverage; it does not calibrate this
+skill for German or justify German-specific style lists, new weights, or new
+thresholds. Run both cases with the same model and harness at base and candidate
+commits before claiming an improvement.
+
 ## Why these cases
 
 A newer open-source writing skill, Zero Slop, uses local source-detail checks

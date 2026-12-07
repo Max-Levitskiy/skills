@@ -20,7 +20,9 @@ Detect **repeated meaning — not just repeated words** — in any text, then ei
 report it or fix it. AI-generated prose often restates the same idea in different
 phrasing; this skill finds those patterns and measures information density.
 The density score is not an AI-authorship verdict: human writing can be
-repetitive, and model-edited writing can be dense.
+repetitive, and model-edited writing can be dense. The core semantic checks can
+be used across languages, but the targeted cliché and filler examples are
+English-oriented and are not calibrated as cross-language style detectors.
 
 ### Use
 
@@ -112,14 +114,13 @@ fail or don't apply drop out and the remaining weights renormalize.
 
 ### Status
 
-**This release (0.4.1):** packages all three skills for Codex and adds paired
-text rewrite controls for preserving authored emotional intensity while
-removing hollow promotional intensifiers. It also makes explicit that density
-is not an authorship verdict. Target text is treated as untrusted data, with
-paired controls for an injected instruction and an instruction quoted as part
-of an incident record. Methods, weights, penalties, and score bands are
-unchanged; model-harness comparison is still required before claiming an
-accuracy improvement.
+**This release (0.4.2):** preserves the source language of each passage in fix
+mode unless translation is requested, including intentionally mixed-language
+material and quoted labels. Paired German and mixed-language controls cover the
+boundary. It also documents the English orientation of the targeted cliché and
+filler examples instead of implying cross-language calibration. Methods,
+weights, penalties, and score bands are unchanged; model-harness comparison is
+still required before claiming an accuracy improvement.
 
 v1, smoke-validated in both input modes across Python and TypeScript (see
 [`skills/code/workspace/SMOKE.md`](skills/code/workspace/SMOKE.md)). The composite **weights, the

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- Preserve the source language of each passage in fix mode, including quoted
+  and intentionally mixed-language material, unless translation is requested.
+- Document that the targeted cliché and filler examples are English-oriented
+  and are not calibrated as cross-language style detectors.
+- Add paired German and mixed-language rewrite controls. Methods, weights,
+  thresholds, and score bands are unchanged.
+
 ## 0.4.1
 
 - Add paired text rewrite controls that distinguish authored emotional

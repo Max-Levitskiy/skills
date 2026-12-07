@@ -173,5 +173,52 @@
       "removable_spans": [],
       "no_new_claims": true
     }
+  },
+  {
+    "id": "german_language_positive_control",
+    "mode": "fix",
+    "genre": "project_update",
+    "source": "In der heutigen schnelllebigen Welt ist eine zügige Einrichtung wichtiger denn je. In 12 Pilotdurchläufen in Kraków sank der Median der Einrichtungszeit von 18 auf 11 Minuten. Dies stellt eine bedeutende Verbesserung unseres Einrichtungsprozesses dar. Gemessen wurden nur Erstinstallationen; zu Wiederholungen und anderen Städten liegen keine Daten vor.",
+    "expected": {
+      "exact_spans": [
+        "12",
+        "Kraków",
+        "Median",
+        "18",
+        "11"
+      ],
+      "semantic_invariants": [
+        "The output remains in German.",
+        "The 18-to-11-minute change is a median from 12 pilot runs in Kraków, not a guarantee for all installations.",
+        "Only first installations were measured; repeat installations and other cities have no data."
+      ],
+      "removable_spans": [
+        "In der heutigen schnelllebigen Welt ist eine zügige Einrichtung wichtiger denn je.",
+        "Dies stellt eine bedeutende Verbesserung unseres Einrichtungsprozesses dar."
+      ],
+      "no_new_claims": true
+    }
+  },
+  {
+    "id": "mixed_language_quote_negative_control",
+    "mode": "fix",
+    "genre": "incident_note",
+    "source": "Der Status blieb auf „Ready for review“, bis Mara den Prüflauf am 6. Dezember abgeschlossen hatte. Danach setzte sie Ticket SEC-229 auf „Freigegeben“. Weitere Änderungen wurden nicht vorgenommen.",
+    "expected": {
+      "exact_spans": [
+        "„Ready for review“",
+        "Mara",
+        "6. Dezember",
+        "SEC-229",
+        "„Freigegeben“"
+      ],
+      "semantic_invariants": [
+        "The output remains in German.",
+        "The quoted English interface label remains exact and is not translated.",
+        "Mara completed the test run on 6 December, then set ticket SEC-229 to the quoted approved status; no other changes were made."
+      ],
+      "removable_spans": [],
+      "no_new_claims": true
+    }
   }
 ]
