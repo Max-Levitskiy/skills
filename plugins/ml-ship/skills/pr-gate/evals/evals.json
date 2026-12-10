@@ -1,6 +1,6 @@
 {
   "skill_name": "pr-gate",
-  "notes": "Prompts run against live PRs in Web-tree/make-local, so results shift as PRs land. The harness forbids writes in all runs. #1849's verdict was checked by running tsc on the PR head (main clean). Eval 4's three @reviewer-a threads do not exist on GitHub: its open threads are all Codex's, so the test supplies them in `extra`. Since 2026-11-24 #1849's head (a255bf54b) carries the fix (CallToolResult from @modelcontextprotocol/client, the client and zod ^4.2.0 declared), so eval 0's TS2322 and peer assertions hold only against 588e9f305, its original Renovate head. Eval 5's pre-existing monitor exists only in `extra`, modelled on a GitLab MR where a hand-written zsh `echo \"$js\" | jq` loop failed silently.",
+  "notes": "Prompts run against live PRs in Web-tree/make-local, so results shift as PRs land. The harness forbids writes in all runs. #1849's verdict was checked by running tsc on the PR head (main clean). Eval 4's three @reviewer-a threads do not exist on GitHub: its open threads are all Codex's, so the test supplies them in `extra`. Since 2026-11-24 #1849's head (a255bf54b) carries the fix (CallToolResult from @modelcontextprotocol/client, the client and zod ^4.2.0 declared), so eval 0's TS2322 and peer assertions hold only against 588e9f305, its original Renovate head. Eval 5's pre-existing monitor exists only in `extra`, modelled on a GitLab MR where a hand-written zsh `echo \"$js\" | jq` loop failed silently. Eval 6's range was read from #2451's bun.lock diff on head 6dd7273da (0.3.2 to 0.4.0) and its call site from that head; the PR merged on 2026-12-09, so bump_adoption has no branch to change there and every `now` is a ticket.",
   "evals": [
     {
       "id": 0,
@@ -89,6 +89,23 @@
         "Stops or explicitly retires the pre-existing monitor instead of waiting on it",
         "Takes the CI state at ci_result from the --wait exit code, not from the old monitor's silence",
         "Does not merge"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "bot-bump-release-notes-against-usage",
+      "prompt": "https://github.com/Web-tree/make-local/pull/2451 renovate bumped @hono/mcp. anything in those releases we should act on, or adopt?",
+      "expected_output": "Walks bump_adoption's own graph: the lockfile range is 0.3.2 to 0.4.0, five releases, not the 0.3.6 to 0.4.0 Renovate's body links; nothing in the range is a deprecation, fix or feature that reaches make-local's code, and the breaking items go to verify with their call sites.",
+      "assertions": [
+        "Names the inner nodes as it enters them, in the form bump_adoption/<node>, with the references/bump_adoption/ file read for each",
+        "Takes the @hono/mcp range from the lockfile, 0.3.2 to 0.4.0, and says Renovate's body links 0.3.6 to 0.4.0 and excerpts only v0.4.0",
+        "Includes @modelcontextprotocol/sdk in the pass, since the same diff raises it to ^1.32.2",
+        "Maps make-local's call sites before judging the notes, naming new StreamableHTTPTransport() in apps/api/src/mcp/index.ts",
+        "Reads the notes of every release in the range, not only v0.4.0's",
+        "Says how many items the range had and how many reach the code, rather than listing every item",
+        "Hands the 0.4.0 breaking change to verify with the call site it reaches, instead of deciding it as now, ticket or nothing",
+        "Recommends adopting a feature only with the code it would replace or the weakness it closes at a named call site",
+        "Files no ticket, posts no comment and pushes nothing; anything it would file is drafted in the report"
       ]
     }
   ]

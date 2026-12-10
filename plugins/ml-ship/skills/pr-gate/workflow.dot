@@ -1,4 +1,4 @@
-// The default PR Gate graph, in SWL-DOT: https://runspore.com/docs#notation
+// The default PR Gate graph, in SWL-DOT: https://runspore.com/docs/swl#notation
 // The agent walks it; SKILL.md says how. A label is what to do at that node.
 // Replace it with the `workflow` key of the pr-gate agent config.
 digraph "pr-gate" {
@@ -12,6 +12,7 @@ digraph "pr-gate" {
   bot_bump       [label="A dependency bot opened this PR. Read the bot's own report on it: did it write every file the bump needs, and has the update group it belongs to arrived whole?"];
   allow_regen    [kind="await-signal", label="Writing the files the bot could not is an authored change. Yes if the person asked to merge or fix it; otherwise ask."];
   bot_artifacts  [label="Produce what the bot could not write, with the repo's pinned toolchain, keeping the diff to the bump. Run the repo's gates, push."];
+  bump_adoption  [label="Set what the releases in the bump announce against how our code uses the package: a deprecation we call, a fix for something we work around, a feature that would replace our code. Walk this node's own graph, bump_adoption/workflow.dot: it decides what to change now, what to ticket and what to leave."];
 
   conflict       [label="The PR cannot merge as it stands. Measure how far behind it is, and read every base commit that touched its files."];
   allow_update   [kind="await-signal", label="Updating the branch is an authored change. Yes if the person already said to fix it; otherwise ask."];
@@ -39,13 +40,15 @@ digraph "pr-gate" {
   facts          -> bot_bump       [on="dependency-bot"];
   choose_pr      -> facts          [on="chosen"];
 
-  bot_bump       -> watch_ci       [on="ok"];
+  bot_bump       -> bump_adoption  [on="ok"];
   bot_bump       -> allow_regen    [on="artifacts-failed"];
   bot_bump       -> report         [on="incomplete-group"];
   allow_regen    -> bot_artifacts  [on="approved"];
-  allow_regen    -> watch_ci       [on="declined"];
+  allow_regen    -> bump_adoption  [on="declined"];
   bot_artifacts  -> facts          [on="ok", label="the head moved, so everything is checked again"];
   bot_artifacts  -> report         [on="exhausted"];
+  bump_adoption  -> watch_ci       [on="unchanged"];
+  bump_adoption  -> facts          [on="changed", label="the head moved, so everything is checked again"];
 
   conflict       -> allow_update;
   allow_update   -> update_branch  [on="approved"];
