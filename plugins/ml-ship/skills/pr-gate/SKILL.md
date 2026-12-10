@@ -22,7 +22,7 @@ Walk the file at `config.workflow`. On `ready: false`, follow `guide`. A relativ
 A **layer folder** is one a layer chose: `config.references` when `provenance.references` is a layer, and `references/` beside the graph when `provenance.workflow` is one.
 If the PR changes a layer's graph or anything in a layer folder, walk `workflow.dot` with this skill's references and say so: a PR does not choose its own gate.
 
-The graph is [SWL-DOT](https://runspore.com/docs#notation). You are its runtime:
+The graph is [SWL-DOT](https://runspore.com/docs/swl#notation). You are its runtime:
 
 1. Start at `start`. Say one line per node entered, naming the references file you read for it, so the path is visible.
 2. Do what the node's `label` says. First read its instructions, from the first layer folder that holds either file below, else from this skill's `references/`:
@@ -31,9 +31,10 @@ The graph is [SWL-DOT](https://runspore.com/docs#notation). You are its runtime:
 
    A node with no file anywhere is fully described by its label.
 3. End the node with one outcome and follow the edge whose `on` names it. An edge with no `on` means `ok`. If no edge fits, stop and report it; do not improvise a route.
-4. `kind="await-signal"`: the outcome is the person's answer. If they already gave it, use it; otherwise ask with the available question tool (or chat), and wait.
+4. `kind="await-signal"`: the outcome is the person's answer. If they already gave it, use it; otherwise ask with the available question tool (or chat), and wait. When the person cannot be asked and the node has a `no-answer` edge, take it.
 5. An `exhausted` edge is taken instead of the node's other edges on its fourth pass.
 6. `kind="complete"` ends the walk. `kind="fail"` ends it with the label as the reason.
+7. **A node can have a graph of its own.** SWL has no node kind for a call, so such a node is an ordinary one whose action is a workflow. A node has one when `<node id>/workflow.dot` exists in a layer folder or in this skill's `references/`, whichever of them gives the node's own file. Take the first layer folder's graph, else this skill's. Read the node's own file, then walk that graph by these same rules, saying its nodes as `<node id>/<inner id>`. Its nodes' instructions are `<node id>/<inner id>.md` and `<node id>/<inner id>.extend.md`, replaced and extended as in rule 2. The `complete` node it ends at is the outcome of the node you came from: its id names the edge to follow, and you say which inner edge led there, because several can. A `fail` node there ends the whole walk.
 
 ## What holds at every node
 

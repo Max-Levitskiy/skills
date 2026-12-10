@@ -11,7 +11,7 @@ gh pr checks <PR> | grep -iE 'renovate|dependabot'     # renovate/artifacts, ren
 
 **Group.** Read the bot's config (`renovate.json` packageRules, `groupName`, `minimumReleaseAge`; `dependabot.yml` groups) and the repo's docs for pins that must move together. The bot can open a group with only the halves it is allowed to move today. A half waiting out its release age arrives on this same branch later, so say when. A pair the docs couple but the bot cannot see, such as a client and its server image, needs the other half first.
 
-**Notes.** Release notes and the bot's changelog excerpt are claims about the API. `verify` reads the published package. A runtime or image bump (a Docker base, a toolchain pin) has no API to read: there `verify` names the jobs that actually ran the new binary, and the ones that still ran the old one.
+**Notes.** Release notes and the bot's changelog excerpt are claims about the API. `bump_adoption` reads them in full against our own usage, and both it and `verify` check them against the published package. A runtime or image bump (a Docker base, a toolchain pin) has no API to read: there `verify` names the jobs that actually ran the new binary, and the ones that still ran the old one.
 
 **Merged already.** On a merged or closed PR this node judges and writes nothing. A missing artifact is a finding for the report, and the outcome is `ok`. A group that landed incomplete is `incomplete-group`, with the half that is still missing.
 

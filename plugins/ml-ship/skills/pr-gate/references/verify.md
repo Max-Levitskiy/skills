@@ -12,6 +12,7 @@ Scope the work by blast radius, not diff size. On a head you already verified, c
 
 ### A dependency bump, past the types
 
+- **Start from `bump_adoption`'s usage map and hand-over list** on a bot's PR. The map names every call site and workaround, and the list names each breaking change with the sites it reaches. They are leads to prove, not results.
 - **A major: walk its breaking-change list.** Collect every breaking change the upstream notes list for each release between the old and new version, and give each one a row: the call site it reaches in our code, or "not used". The notes are claims about the API, but they are also the only list of what types cannot show: error codes and messages, wire formats, a guard that now throws, a default that flipped. The type declarations diff confirms the rows that are API.
 - **The new peers against our manifest.** Read the bumped package's `peerDependencies` on the new version, and check each one against what the consuming workspace declares. bun and npm 7+ install a missing peer silently, so a frozen install and the type-check both pass while the manifest is wrong: a peer nobody declared, a range below the new floor, a dependency the bump made unused. Each is a finding, and declaring it belongs in the same PR.
 

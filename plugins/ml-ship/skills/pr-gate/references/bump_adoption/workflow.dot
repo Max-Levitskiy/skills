@@ -1,0 +1,39 @@
+// The graph of pr-gate's bump_adoption node, in SWL-DOT: https://runspore.com/docs/swl#notation
+// SWL has no node kind for a call, so the parent node stays an activity and this folder is its
+// action. SKILL.md says how the agent walks it. A `complete` node's id is the outcome the parent
+// node ends with.
+// A layer replaces it with bump_adoption/workflow.dot in its `references` folder.
+digraph "bump_adoption" {
+  dialect = "runspore/0.2";
+  start   = "range";
+
+  range        [label="Name each package the bump moves, with the version it leaves and the one it lands on, from the lockfile diff. A range this walk already gave its pass is settled."];
+  usage        [label="Map how the code on the PR head uses each package: imports, call sites, config and CLI flags, and every workaround we keep for it."];
+  changelog    [label="Collect what upstream published for every release in the range, not only the last: deprecations, new features, fixed bugs, and what breaks. Sweep the published package for what the notes leave out."];
+  match        [label="Set each item against the usage map. Keep a deprecation that reaches a call site, a fix for something we work around, and a feature that would replace code we own or close a gap at a call we already make. Confirm each in the published package. Hand what breaks to verify."];
+  decide       [label="Give each kept item one decision and its reason: change it on this PR now, file a ticket for later, or nothing. Prove a feature on one of our own call sites before recommending it."];
+  confirm      [kind="await-signal", label="Changing the branch and filing tickets are the person's call. Show the plan, one row per item. Yes to what they already asked for; otherwise ask, and take their changes to it."];
+  file_tickets [label="File one ticket per item decided for later, in the repo's tracker, unless an open one already covers it."];
+  adopt        [label="Make the changes decided for now on the PR branch, all in one push. Run the repo's gates first. A change that will not pass them becomes a ticket."];
+
+  unchanged    [kind="complete"];   // the PR branch did not move
+  changed      [kind="complete"];   // adopt pushed to it
+
+  range        -> usage        [on="ok"];
+  range        -> unchanged    [on="settled"];
+  usage        -> changelog    [on="ok"];
+  usage        -> unchanged    [on="unused"];
+  changelog    -> match;
+  match        -> decide       [on="ok"];
+  match        -> unchanged    [on="nothing"];
+  decide       -> confirm      [on="plan"];
+  decide       -> unchanged    [on="nothing"];
+
+  confirm      -> file_tickets [on="approved"];
+  confirm      -> unchanged    [on="declined"];
+  confirm      -> unchanged    [on="no-answer"];
+  file_tickets -> adopt        [on="changes"];
+  file_tickets -> unchanged    [on="ok"];
+  adopt        -> changed      [on="ok"];
+  adopt        -> unchanged    [on="reverted"];
+}
