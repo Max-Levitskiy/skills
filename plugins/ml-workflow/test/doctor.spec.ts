@@ -167,14 +167,16 @@ test("a non-writable PATH copy names the path and runspore's installer as root",
   ]);
 });
 
-test("a non-writable copy cargo installed names cargo's command", () => {
+test("a non-writable copy cargo installed is updated by runspore's installer too", () => {
   if (process.getuid?.() === 0) return;
   const cargo = join(home, ".cargo", "bin");
   fakeSpore(join(cargo, "spore"), null);
   chmodSync(cargo, 0o555);
   try {
     const { report } = json([], { PATH: pathOf(cargo) });
-    expect(report.problems[0].fix).toBe("cargo install runspore --locked --force");
+    expect(report.problems[0].fix).toBe(
+      `curl -fsSL https://raw.githubusercontent.com/Web-tree/runspore/main/install.sh | sudo env SPORE_INSTALL_DIR=${cargo} sh`,
+    );
     expect(report.problems[0].message).toContain(`${join(cargo, "spore")} is not writable here`);
   } finally {
     chmodSync(cargo, 0o755);

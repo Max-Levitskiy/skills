@@ -4,7 +4,7 @@ What each ml-workflow version changed. Every change to the plugin raises the ver
 
 ## 0.16.2
 
-- `claude-spore doctor` tells a person whose `spore` cargo installed to run `cargo install runspore --locked --force`, now that runspore publishes its CLI on crates.io
+- `claude-spore doctor` no longer suggests cargo: a copy of `spore` in a folder the person cannot write, `~/.cargo/bin` included, is updated with runspore's `install.sh` run as root into that folder, which needs no Rust toolchain
 - CI no longer builds runspore's main: it tests the oldest supported and the newest release, installed with runspore's installer
 
 ## 0.16.1
