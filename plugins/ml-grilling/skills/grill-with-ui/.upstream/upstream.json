@@ -2,8 +2,8 @@
   "version": 1,
   "url": "https://github.com/jasonku09/grill-with-ui",
   "ref": "main",
-  "base": "c8f699d3dd99eaf7af168e21acb355184a354f1b",
-  "takenAt": "2026-10-12",
+  "base": "fc0de407ff3ca5c981304afba0ecf059ed5ce6cd",
+  "takenAt": "2026-12-14",
   "path": "",
   "exclude": [
     ".github/",

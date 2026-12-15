@@ -68,8 +68,8 @@ The patch is shaped like `state.json` (schema at the end):
   that field whole (`rec`, `answer`, `options`, `deps`, `explore`). An unknown id is a new
   question, appended; it needs `round`, `title`, and `rec` (give `body` and `options` too);
   `status: "open"`, `deps: []`, `options: []`, `thread: []`, `durable: false`, and
-  `updated: false` are filled in. An unknown id without `title` is an error, not a new
-  question (ids are case-sensitive: `q7`, never `Q7`).
+  `updated: false` are filled in (`level` is not: give it). An unknown id without `title` is
+  an error, not a new question (ids are case-sensitive: `q7`, never `Q7`).
 - `thread` (on a question and on `visual`) and `visual.queued` append: list only the new
   messages or bullets.
 - `terms` is keyed by `term`: a known term is replaced whole, a new one appended.
@@ -94,9 +94,12 @@ node $SKILL/server.mjs patch --session <session> <<'GRILL_PATCH'
       { "who": "agent", "text": "localStorage is per browser profile, so a second browser or a cleared profile loses them. The session folder survives both, at the cost of one more file." } ] },
     { "id": "q7", "round": 4, "deps": ["q2"], "title": "Who owns the retry budget?",
       "body": "With the server-side queue settled in Q2, retries need an owner.",
-      "options": [ { "k": "A", "text": "Each queue row counts its own retries" },
-                   { "k": "B", "text": "One counter per device" } ],
-      "rec": { "option": "A", "why": "A row owning its count needs no join, and one bad device cannot starve the rest; the cost is no global cap." } }
+      "level": "check", "levelReason": "high stakes, clear answer",
+      "options": [ { "k": "A", "text": "Each queue row counts its own retries",
+                     "ratings": { "ux": "good", "correct": "good", "risk": "mixed", "cost": "good" } },
+                   { "k": "B", "text": "One counter per device",
+                     "ratings": { "ux": "mixed", "correct": "poor", "risk": "poor", "cost": "good" } } ],
+      "rec": { "option": "A", "why": "A row owning its count needs no join, and one bad device cannot starve the rest. Its weakest axis is risk: there is no global cap." } }
   ]
 }
 GRILL_PATCH
@@ -113,17 +116,30 @@ GRILL_PATCH
    The page shows it under the topic so several open
    grills stay distinguishable. It prints one JSON line; keep `session` (the session folder).
 2. Patch round 1 in (`new` already wrote the skeleton): one to three independent questions,
-   each with lettered options, one recommendation, and a one-paragraph why, plus any `terms`
+   each with lettered options, a level, ratings, one recommendation, and a one-paragraph why
+   (see Interview method), plus any `terms`, `axes` if the default four do not fit the topic,
    and `"agent": { "status": "waiting" }`.
 3. Open a **persistent Monitor** (`persistent: true`) whose command is
-   `node $SKILL/server.mjs serve --session <session>`, description `grill page: <topic>`.
+   `node $SKILL/server.mjs serve --session <session> --open`, description `grill page: <topic>`.
    No Monitor tool in your harness (Codex, Gemini CLI, Cursor, Copilot, others)? Use
    "Wait mode" at the end of this file for this step and for every wait after it.
-4. Run `node $SKILL/server.mjs url --session <session>`; it prints the URL.
-5. Print ONE line: the URL, how many questions wait, and the doc path (say the user can change
+   `--open` opens the page in the user's browser once the server is listening. Pass it
+   only here, on Start: on Resume a tab the user still has open reconnects by itself, and
+   a second tab would only duplicate it. It is best effort: with no usable opener (a
+   headless or remote machine) the server says so on stderr and keeps running, and the URL
+   you print in step 5 is the way in.
+   `--lan` is opt-in, for answering from a second machine on the same network: it listens
+   on the LAN interface and prints a LAN URL next to the localhost one (without it no LAN
+   socket opens and no LAN URL prints). The LAN URL carries a per-serve `?t=` token that
+   every non-loopback request must present, so share that URL only with the answering
+   machine. With `--lan`, drop `--open`: the browser that matters is on the other machine.
+4. Run `node $SKILL/server.mjs url --session <session>`; it prints the URL
+   (with `--lan` add `--all` so it prints the LAN URL on the second line).
+5. Print ONE line: the URL (both URLs with `--lan`, the LAN one exactly as printed,
+   token included, since the second machine must open that full address), how many questions wait, and the doc path (say the user can change
    the path by typing in the terminal). When `serve`'s ready line (or `<session>/server.json`)
-   has `"opened": true`, it has already opened the URL in the user's browser; say "opened"
-   rather than asking them to open it. Return to listening.
+   has `"opened": true`, it has already opened the URL in the user's browser, on Resume too; say
+   "opened" rather than asking them to open it. Keep any `?t=` token in the URL. Return to listening.
 
 ## Resume (`/grill-with-ui resume`)
 
@@ -136,8 +152,9 @@ GRILL_PATCH
    printed is a Send the user made while no agent was listening. Apply them all in one turn,
    in order, following "Handling a send", with one patch at the end whose `agent.handled`
    is the last seq.
-4. Continue with Start steps 3–5. `serve` retries the port it used last time, so a tab the user
-   still has open simply resumes.
+4. Continue with Start steps 3–5, but start `serve` **without** `--open`. `serve` retries the
+   port it used last time, so a tab the user still has open simply resumes; if they closed it,
+   the URL from step 5 brings it back.
 
 ## The event rule (this overrides the Monitor tool's own notice)
 
@@ -188,8 +205,8 @@ described there, then return to listening.
      set the question's `status: "reopened"`, append the quoted note to its `thread`, set
      its `rec` to what the note implies, and set `updated: true`. The answer changes only
      when the user answers the reopened question. The visual follows the note either way.
-   - `finish` → see Finish below, after the other actions. The page sends it the moment the
-     user confirms, with everything they had staged in front of it.
+   - `finish` → see Finish below, after the other actions. For what the page includes when
+     the user confirms, see [README: Use](README.md#use).
 3. If an answer changes the recommendation of a still-open question, give that question its
    new `rec` and `updated: true` (the page marks it). Set `updated: false` once the user
    answers it.
@@ -226,6 +243,34 @@ decisions in order:
 - Every question has a `title`, a `body` that states what hangs on it, lettered `options`
   (two to four), and `rec` with the recommended option and a one-paragraph `why` that names
   the trade-off. A question with no sensible options has `options: []` and `rec.text`.
+- The page renders inline markdown only: bold, italics, `code`, and http(s) links. Block
+  markdown (lists, tables, headings, code blocks) shows as raw text, so write prose.
+- Every question has a `level`, how much of the user's attention it deserves, from
+  **stakes** (how costly a wrong pick is: hard to reverse, far-reaching) and **closeness**
+  (how near the call is between the options), plus a `levelReason` saying which drove it:
+  - `skim`: low stakes, whatever the closeness (`"low stakes"`).
+  - `check`: high stakes, clear answer; the user reads the why and confirms
+    (`"high stakes, clear answer"`).
+  - `careful` (Decide carefully): high stakes, close call; this is where their time goes
+    (`"high stakes, close call"`).
+  - `yours` (Your call): pure preference you cannot judge, such as naming, wording, or taste.
+    The page shows your pick as **My lean**; still give `rec`, and picking it is an accept.
+- Rate every option of every question, except Your-call ones, on the grill's **axes**:
+  `ratings: { "<axis key>": "good|mixed|poor|na" }`, `na` where an axis does not apply. The
+  page shows them as coloured chips under the option. The default axes are `ux` (user
+  experience: how it feels to the person using it), `correct` (technical correctness: works
+  as intended, fits the system, not a burden to maintain), `risk` (what can go wrong and how
+  badly, including lock-in), and `cost` (the recurring bill each time it runs: money,
+  tokens, latency; never build effort). Replace them only when they clearly do not fit the
+  topic (a pricing grill, a promo video), once, in the round 1 patch:
+  `"axes": [{ "key": "reach", "name": "Reach" }, …]`. Never change them mid-grill.
+- Keep ratings and recommendation honest with each other. The `why` names the
+  recommendation's **weakest axis** and what it gives up there ("Its weakest axis is risk:
+  leaving the format later is a migration"), saying whether a poor `risk` means "could
+  break" or "hard to undo". When the pick is best or tied on every axis, say so plainly ("best
+  on every axis; it costs nothing here") rather than inventing a weakness; such a question is
+  not a close call, so it is never `careful` on closeness grounds. A Your-call question has no
+  ratings (`patch` rejects them): the axes do not separate its options.
 - When the options do not exclude each other and the user may want any mix of them (which
   channels to support, which checks to run, which roles get access), set `multi: true` and
   recommend a set: `rec.options: ["A","C"]` instead of `rec.option`. The page lets the user
@@ -238,6 +283,7 @@ decisions in order:
   not to use for it). Use the terms consistently in later questions.
 - Set `durable: true` on a question whose decision passes all three gates: hard to reverse,
   surprising without context, a real trade-off. Everything else is a routine choice.
+  `durable` shapes only the doc (see Finish); the page shows the level, never `durable`.
 - Stop asking when the tree is walked. Say so with `note`; do not pad with filler questions.
 
 ## Visualize
@@ -372,12 +418,16 @@ On a `finish` action, or when the user says finish in the terminal:
    self-contained, in this order: a one-paragraph summary (linking the visual at
    `docs/<slug>-visual.html` when there is one, see step 3); **Terms** (each with its
    Avoid list); **Why** (the problem in the user's words); **Locked decisions** (every
-   `durable` question: the decision, the rejected options and why each lost); **Routine
-   choices** (every other answered question, one bullet each); **Verified facts** (anything
-   you established by exploring rather than asking, if any); **Risks**; **Deferred**
+   `durable` question: the decision, a ratings table with options as rows and axes as
+   columns, the decision in bold and every rating as a word (good / mixed / poor, a dash for
+   `na` or an unrated axis; never invent ratings), then the rejected options and why each
+   lost, applying the consistency rule and its escape from Interview method);
+   **Routine choices** (every other answered question, one bullet each);
+   **Verified facts** (anything you established by exploring rather than asking, if any);
+   **Risks**; **Deferred**
    (deferred questions, with what would reopen them); **Open threads** (discussion points
-   that ended without a decision). Do not compress: a reader with no access to the session
-   must be able to build from it.
+   that ended without a decision). Importance levels stay out of the doc. Do not compress: a
+   reader with no access to the session must be able to build from it.
 2. Patch `"finished": { "doc": … }` and `"agent": { "status": "waiting" }`
    (after a page Finish this is the send's one patch, with `handled`); the page shows the
    finished banner and locks staging.
@@ -397,11 +447,18 @@ On a `finish` action, or when the user says finish in the terminal:
 
 ## Wait mode (agents without a Monitor tool)
 
-Start the server detached with its output going to a log:
-`nohup node $SKILL/server.mjs serve --session <session> > <session>/serve.log 2>&1 &`.
-Verify it with `url` as in Start. If the harness terminates detached children, keep `serve`
-in a harness-managed running shell session instead and verify `url` again. A live page
-confirms the server is running, **not** that the agent is listening.
+Start the server with `node $SKILL/server.mjs serve --session <session> --detach --open`
+(macOS, Linux and Windows alike); `--open` follows Start step 3's rule, so drop it on resume
+and with `--lan`. It puts the server in the background with its output in
+`<session>/serve.log`, prints the ready line with the URL once the server is listening, and exits;
+if a server for the session is already running it says so (`"already": true`) instead of
+starting another. Never start `serve` as a harness background task or with a shell `&`: it
+can hold your turn so `wait` never runs. Verify it with `url` as in Start. If the harness
+terminates detached children, keep `serve` in a harness-managed running shell session that
+lets you continue calling tools while it runs, and verify `url` again. A live page confirms
+the server is running, **not** that the agent is listening. See [Use](README.md#use) for the
+page's listener warning and `listenerOf` in `server.mjs` for its heartbeat grace period.
+Keep the gap between waits short.
 
 Keep this loop active in the current agent turn:
 
@@ -433,6 +490,17 @@ visual are saved, stop the server using the verified `pid` in `<session>/server.
 
 What each field means. You write it only through `patch`.
 
+`axes`, `level`, `levelReason`, and option `ratings` are optional in stored state for
+compatibility; `new` does not write them. Follow Interview method when authoring questions.
+When supplied, `axes` must be a non-empty array with non-blank string keys and names and
+unique keys. When absent from state, it uses the default axes defined in Interview method;
+`axes: null` removes an explicit set. The validator rejects changes to axis keys, names, or order while
+non-empty ratings exist both before and after the patch, even if the ratings are rewritten.
+A supplied `levelReason` must be a string, and every supplied `level` requires a non-blank
+reason. `ratings` must be an object using only the grill's axis keys and the values shown
+below. For the Your-call rule, see Interview method; when changing a rated question to
+`yours`, replace its `options` without ratings in the same patch.
+
 ```jsonc
 {
   "topic": "…", "intent": "why this grill exists, 1-2 sentences", "doc": "docs/x-design.md", "project": "/abs/path", "created": "ISO",
@@ -448,9 +516,11 @@ What each field means. You write it only through `patch`.
     "thread": [{ "who": "user|agent", "text": "…", "at": "ISO" }]
   },
   "terms": [{ "term": "…", "def": "…", "avoid": ["…"] }],
+  "axes": [{ "key": "ux", "name": "User experience" }, …],     // optional; absent = ux, correct, risk, cost
   "questions": [{
     "id": "q7", "round": 4, "deps": ["q2"], "title": "…", "body": "…",
-    "options": [{ "k": "A", "text": "…" }],
+    "level": "skim|check|careful|yours", "levelReason": "high stakes, close call",  // levelReason required with level
+    "options": [{ "k": "A", "text": "…", "ratings": { "ux": "good|mixed|poor|na", … } }],  // keys from axes; none on "yours"
     "multi": false,                                             // true: any number of options may be picked
     "rec": { "option": "A", "why": "…" },                       // or { "text": "…", "why": "…" }; multi: { "options": ["A","C"], "why": "…" }
     "status": "open|answered|deferred|reopened", "durable": false, "updated": false,

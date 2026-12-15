@@ -20,18 +20,23 @@ or without agent-config installed, behaves exactly as upstream and asks nothing.
   default false, global) and a group active when it is true with `remote.host` (default
   `tailscale`) and `remote.open` (default empty). Every key has a default, so `start` is
   always ready and never onboards.
-- `server.mjs`: `remoteConfig()` runs `agent-config load grill-with-ui --from <skill dir>` once
-  per `serve`, finding the binary by working-actions.md's chain (`AGENT_CONFIG_ROOT`, `PATH`,
-  the Claude and Codex plugin caches); a missing binary or `remote.enabled` false gives `{}`, a
-  failed load warns on stderr and serves locally. `bindHost()` takes `remote.host` (else
-  `127.0.0.1`) and `openUrl()` runs `remote.open`; neither reads the environment.
-  `openUrl()` returns whether it started an opener; the ready line and `server.json` carry
-  `"opened": true` when it did. The header comment and the error messages name the keys.
+- `server.mjs`: `remoteConfig()` runs `agent-config load grill-with-ui --from <skill dir>`,
+  finding the binary by working-actions.md's chain (`AGENT_CONFIG_ROOT`, `PATH`, the Claude and
+  Codex plugin caches); a missing binary or `remote.enabled` false gives `{}`, a failed load warns
+  on stderr and serves locally. `cmdServe` calls it after the `--detach` hand-off (the detached
+  child loads it) and only without `--host` or `--lan`, which override the keys. `remote.host`
+  goes through `bindHost()`. `remote.open` runs through upstream's `openPage()`, which accepts an
+  argv array for it, on every serve and in place of `--open`; an explicit `--open-command` wins,
+  and with `remote.enabled` and no `remote.open` nothing is opened. When the command is `ssh …`
+  the url is quoted once more, because the remote shell parses it again and zsh globs the `?` of
+  `?t=`. The ready line (also with `--detach`) and `server.json` carry `"opened": true` when
+  `remote.open` was run. The header comment names the keys.
 - `SKILL.md`: Start step 5 keys "opened" off `"opened": true` in the ready line or
-  `server.json` instead of `GRILL_OPEN`.
-- `README.md`: "Running the agent on a remote machine" documents the agent-config keys in
-  place of the variables, and says to run the tests with `HOME` at an empty folder on a
-  machine with `remote.enabled`.
+  `server.json`.
+- `README.md`: "Running the agent on a remote machine" documents the keys, the token, the ssh
+  quoting and the command-line override, and says to run the tests with `HOME` at an empty folder
+  on a machine with `remote.enabled`.
 
-Run upstream's tests with `HOME` at an empty folder (`HOME=$(mktemp -d)`) on a machine whose
-global layer enables remote: agent-config reads that layer from the home folder.
+Run upstream's tests with `HOME` at an empty folder (`HOME=$(mktemp -d)`) and `AGENT_CONFIG_ROOT`
+unset on a machine whose global layer enables remote: agent-config reads that layer from the home
+folder.
