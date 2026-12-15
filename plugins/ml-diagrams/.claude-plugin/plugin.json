@@ -1,0 +1,21 @@
+{
+  "name": "ml-diagrams",
+  "description": "See the diagrams in Claude's replies. A mermaid, dot (Graphviz) or d2 code block is drawn as a picture in its place in the terminal, sized to the text around it; click it to open the full-size image. A diagram that does not parse shows its source and the error. Drawn locally by mmdc, dot and d2 with their network access off, and cached on disk. Needs a terminal with kitty graphics (kitty, Ghostty, Orca) or iTerm2. In Codex, the draw skill renders a diagram to a PNG.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Max Levitskiy",
+    "url": "https://github.com/Max-Levitskiy"
+  },
+  "homepage": "https://github.com/Max-Levitskiy/skills/tree/main/plugins/ml-diagrams",
+  "keywords": [
+    "diagrams",
+    "mermaid",
+    "graphviz",
+    "dot",
+    "d2",
+    "terminal-images",
+    "kitty-graphics",
+    "claude-code-mod"
+  ]
+}
