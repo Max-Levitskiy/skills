@@ -12,7 +12,7 @@ export type Spore = { path: string; version: string };
 export type Launcher = "installed" | "offer" | "declined";
 
 export const INSTALL_COMMAND = "claude-spore install-spore";
-const CARGO_COMMAND = "cargo install --git https://github.com/Web-tree/runspore --locked --force runspore";
+const CARGO_COMMAND = "cargo install runspore --locked --force";
 
 export function home(): string {
   return process.env.HOME || homedir();

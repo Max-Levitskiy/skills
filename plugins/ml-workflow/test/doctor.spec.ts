@@ -174,7 +174,7 @@ test("a non-writable copy cargo installed names cargo's command", () => {
   chmodSync(cargo, 0o555);
   try {
     const { report } = json([], { PATH: pathOf(cargo) });
-    expect(report.problems[0].fix).toBe("cargo install --git https://github.com/Web-tree/runspore --locked --force runspore");
+    expect(report.problems[0].fix).toBe("cargo install runspore --locked --force");
     expect(report.problems[0].message).toContain(`${join(cargo, "spore")} is not writable here`);
   } finally {
     chmodSync(cargo, 0o755);
