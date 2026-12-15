@@ -2,6 +2,10 @@
 
 What each ml-workflow version changed. Every change to the plugin raises the version and adds its section here with `bun scripts/plugin-version.ts bump` (AGENTS.md, Releasing a plugin). Versions up to 0.9.0 are in the git history of `.claude-plugin/plugin.json`.
 
+## 0.16.1
+
+- `claude-spore doctor` names runspore's renamed cargo package, `runspore`, when the copy of `spore` to update was installed by cargo
+
 ## 0.16.0
 
 - Run and manage Runspore workflows in Codex with a text menu and graph view.

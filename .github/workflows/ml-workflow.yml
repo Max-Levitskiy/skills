@@ -78,7 +78,7 @@ jobs:
       # The first cargo call installs the toolchain runspore's rust-toolchain.toml pins.
       - name: Build spore
         working-directory: runspore
-        run: cargo build --release --locked -p runspore-cli
+        run: cargo build --release --locked -p runspore
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
