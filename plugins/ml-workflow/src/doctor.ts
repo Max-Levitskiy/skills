@@ -2,7 +2,7 @@
 // is the version the mod loaded with, and whether to offer the launcher (docs/spec.md, p.3, p.5).
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join } from "node:path";
 
 import { VERSION } from "./cli.ts";
 import { SPORE_CONTRACTS, SPORE_FORMAT, SPORE_MINIMUM, formatMisfit, inRange, isOlder } from "./version.ts";
@@ -12,7 +12,6 @@ export type Spore = { path: string; version: string };
 export type Launcher = "installed" | "offer" | "declined";
 
 export const INSTALL_COMMAND = "claude-spore install-spore";
-const CARGO_COMMAND = "cargo install --git https://github.com/Web-tree/runspore --locked --force runspore";
 
 export function home(): string {
   return process.env.HOME || homedir();
@@ -30,17 +29,15 @@ export function dataDir(): string {
 
 /**
  * Where an install or update of spore writes: the PATH copy with its symlinks followed, else
- * `~/.local/bin/spore`. `fix` is the command that updates it, the owner's when it is not writable.
+ * `~/.local/bin/spore`. `fix` is the command that updates it: runspore's installer run as root when it is not
+ * writable.
  */
 export function sporeTarget(): { found: string | null; target: string; writable: boolean; fix: string } {
   const found = Bun.which("spore");
   if (!found) return { found: null, target: join(localBin(), "spore"), writable: true, fix: INSTALL_COMMAND };
   const target = realpathSync(found);
   if (writable(target)) return { found, target, writable: true, fix: INSTALL_COMMAND };
-  const cargo = join(process.env.CARGO_HOME || join(home(), ".cargo"), "bin");
-  const fix = isInside(target, cargo)
-    ? CARGO_COMMAND
-    : `curl -fsSL https://raw.githubusercontent.com/Web-tree/runspore/main/install.sh | sudo env SPORE_INSTALL_DIR=${dirname(target)} sh`;
+  const fix = `curl -fsSL https://raw.githubusercontent.com/Web-tree/runspore/main/install.sh | sudo env SPORE_INSTALL_DIR=${dirname(target)} sh`;
   return { found, target, writable: false, fix };
 }
 
@@ -143,11 +140,6 @@ function writable(path: string): boolean {
   } catch {
     return false;
   }
-}
-
-function isInside(path: string, folder: string): boolean {
-  const rel = relative(folder, path);
-  return rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

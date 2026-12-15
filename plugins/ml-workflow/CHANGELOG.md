@@ -2,6 +2,11 @@
 
 What each ml-workflow version changed. Every change to the plugin raises the version and adds its section here with `bun scripts/plugin-version.ts bump` (AGENTS.md, Releasing a plugin). Versions up to 0.9.0 are in the git history of `.claude-plugin/plugin.json`.
 
+## 0.16.2
+
+- `claude-spore doctor` no longer suggests cargo: a copy of `spore` in a folder the person cannot write, `~/.cargo/bin` included, is updated with runspore's `install.sh` run as root into that folder, which needs no Rust toolchain
+- CI no longer builds runspore's main: it tests the oldest supported and the newest release, installed with runspore's installer
+
 ## 0.16.1
 
 - `claude-spore doctor` names runspore's renamed cargo package, `runspore`, when the copy of `spore` to update was installed by cargo
