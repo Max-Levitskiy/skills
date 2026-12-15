@@ -1,0 +1,9 @@
+{
+  "name": "ml-images",
+  "description": "Generate and edit raster images with Codex or Google Antigravity from a visual brief and optional references.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Max Levitskiy"
+  }
+}

@@ -300,6 +300,22 @@
         "kitty-graphics",
         "claude-code-mod"
       ]
+    },
+    {
+      "name": "ml-images",
+      "source": "./plugins/ml-images",
+      "description": "Generate and edit raster images with Codex or Google Antigravity from a visual brief and optional references.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "author": {
+        "name": "Max Levitskiy"
+      },
+      "category": "productivity",
+      "keywords": [
+        "image-generation",
+        "codex",
+        "antigravity"
+      ]
     }
   ]
 }
