@@ -1,0 +1,33 @@
+{
+  "fixture": "comment_constraints.py",
+  "purpose": "Negative control: comments on the same implementation preserve durable input and ordering constraints.",
+  "provenance": {
+    "kind": "original synthetic paired control",
+    "review_date": "2026-12-21",
+    "paired_with": "comment_churn.py"
+  },
+  "density_expectation": {
+    "expected_findings": [],
+    "preserve_spans": [
+      "Upstream labels may contain padding or mixed case; normalize before comparing.",
+      "Keep first-occurrence order because the menu uses provider priority."
+    ],
+    "rule": "Do not remove comments that explain durable constraints not evident from the implementation alone."
+  },
+  "functional_oracle": {
+    "contract": "Normalize labels, remove duplicates, and preserve first-occurrence order.",
+    "entrypoint": "canonical_labels",
+    "cases": [
+      {
+        "args": [[" Alpha ", "beta", "ALPHA"]],
+        "expected": ["alpha", "beta"],
+        "observed": ["alpha", "beta"]
+      }
+    ],
+    "passes": true
+  },
+  "report_expectation": {
+    "match": "literal_substring",
+    "required_scope_statement": "Slop density only — not functional correctness, security, or authorship"
+  }
+}

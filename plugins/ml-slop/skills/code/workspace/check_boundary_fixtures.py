@@ -22,6 +22,8 @@ names = ["dense_but_wrong"] if args.existing_only else [
     "useful_docstring",
     "import_streak",
     "necessary_imports",
+    "comment_churn",
+    "comment_constraints",
 ]
 
 
@@ -121,6 +123,36 @@ class BoundaryFixtures(unittest.TestCase):
             set(negative["preserve_spans"]),
             {"import json", "from collections import Counter", "from pathlib import PurePath"},
         )
+
+    @unittest.skipIf(args.existing_only, "New paired controls are not present at the baseline")
+    def test_paired_comment_narration_controls(self):
+        positive_source = (fixtures / "comment_churn.py").read_text(encoding="utf-8")
+        negative_source = (fixtures / "comment_constraints.py").read_text(encoding="utf-8")
+        self.assertEqual(
+            ast.dump(ast.parse(positive_source), include_attributes=False),
+            ast.dump(ast.parse(negative_source), include_attributes=False),
+        )
+
+        def comments(source):
+            return {
+                token.string.removeprefix("#").strip()
+                for token in tokenize.generate_tokens(io.StringIO(source).readline)
+                if token.type == tokenize.COMMENT
+            }
+
+        positive = expectation("comment_churn")["density_expectation"]["expected_findings"]
+        self.assertEqual(
+            [(finding["method"], finding["pattern"], finding["severity"]) for finding in positive],
+            [
+                ("comment-redundancy", "narrates-change", "low"),
+                ("comment-redundancy", "excuses-shortcut", "low"),
+            ],
+        )
+        self.assertEqual({finding["anchor"] for finding in positive}, comments(positive_source))
+
+        negative = expectation("comment_constraints")["density_expectation"]
+        self.assertEqual(negative["expected_findings"], [])
+        self.assertEqual(set(negative["preserve_spans"]), comments(negative_source))
 
 
 if __name__ == "__main__":
