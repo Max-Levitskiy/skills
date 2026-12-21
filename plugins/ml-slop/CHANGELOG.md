@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3
+
+- Detect edit-history narration and conversational shortcut excuses in code
+  comments while preserving durable constraints and rationale.
+- Add paired positive and negative comment fixtures with identical executable
+  code, deterministic construction checks, provenance, and harness comparison
+  instructions. Weights, penalties, thresholds, and score bands are unchanged.
+
 ## 0.4.2
 
 - Preserve the source language of each passage in fix mode, including quoted

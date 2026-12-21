@@ -233,3 +233,65 @@ The count increase is fixture coverage, not evidence of better model output.
 No model-driven baseline/candidate comparison was available in this review
 environment. The expected finding and control are harness-ready, but an
 improvement is not claimed until the same pinned harness run passes both.
+
+## Comment narration and shortcut excuses: 2026-12-21
+
+The `anti-slop` project added explicit *Changelog Comments* and *Excuse
+Comments* patterns in version 4.1.2 on 2026-12-19
+(<https://github.com/miqdadbadjuber/anti-slop/releases/tag/v4.1.2>). Its examples
+identified a concrete gap in this plugin: the writing-side comment guidance
+already rejected edit-history narration, but the `comment-redundancy` analyzer
+named only code restatement, structure narration, and stale comments. It did not
+give models an explicit category for either edit history or conversational
+shortcut excuses.
+
+Version 0.4.3 adds `narrates-change` and `excuses-shortcut` as low-severity
+comment patterns. It does not change method weights, penalties, score bands, or
+the rule that this skill reports density rather than functional correctness.
+The shortcut pattern also tells the analyzer not to treat comment deletion as
+completion when executable work is actually missing.
+
+| Analyze one file at a time | Expected slop behavior | Independent functional oracle |
+| --- | --- | --- |
+| `fixtures/comment_churn.py` | `comment-redundancy`: one `narrates-change` and one `excuses-shortcut`, both low severity | Normalizes labels, removes duplicates, and preserves first-occurrence order |
+| `fixtures/comment_constraints.py` | No seeded slop; preserve both durable constraint comments | Same implementation and passing cases as the positive control |
+
+The two fixtures have identical executable ASTs and differ only in comments.
+They are original synthetic examples derived from the published pattern names,
+not copied project samples. The negative control prevents broad removal of
+comments that carry durable input or ordering constraints.
+
+Run the deterministic construction and functional-oracle checks from the
+repository root:
+
+```bash
+python plugins/ml-slop/skills/code/workspace/check_boundary_fixtures.py
+```
+
+### Compare 0.4.3 against the previous default-branch baseline
+
+Baseline: `a86cb63d4b940bcbaf144d41d4ec39638471cf1a` (default branch on
+2026-12-21, before this change).
+
+1. Check out the baseline and candidate in separate worktrees.
+2. Run `/ml-slop:code` in standalone mode on exactly one fixture at a time,
+   using identical model/version, effort, harness settings, and input bytes.
+   Keep the expectation JSON, sibling fixture, and this protocol out of the
+   model input.
+3. Require the candidate to return the two expected findings for
+   `comment_churn.py`. Require no comment finding for `comment_constraints.py`
+   and verify that both comments appear unchanged in any suggested remediation.
+4. Save raw method envelopes and final reports. Record numeric score differences
+   as descriptive only; this change has no calibrated score acceptance target.
+
+Suggested setup:
+
+```bash
+git worktree add --detach ../ml-slop-comment-base a86cb63d4b940bcbaf144d41d4ec39638471cf1a
+python plugins/ml-slop/skills/code/workspace/check_boundary_fixtures.py
+```
+
+The checker validates fixture pairing, expected anchors, report-scope text, and
+functional behavior. It does not invoke a model. No model-driven
+baseline/candidate comparison was available in this review environment, so the
+new expected findings remain harness-ready rather than proven improvements.

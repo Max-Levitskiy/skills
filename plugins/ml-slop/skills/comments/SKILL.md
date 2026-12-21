@@ -25,6 +25,7 @@ Keep it to **one line** wherever possible. Two lines max. Never a paragraph, nev
 
 - Restating WHAT the code does ("// increment counter", "// loop through users") — well-named identifiers already do that.
 - Narrating the change or its origin ("// added to fix bug #123", "// used by the X flow", "// previously called Y"). That belongs in the PR description and rots as the codebase evolves.
+- Excusing a shortcut ("// simplified for brevity", "// in a real production app..."). Remove the apology; if work is genuinely missing, report it or leave a specific TODO tied to tracked work.
 - Section headers ("// === Helpers ===", "// --- Validation ---") inside a normal function body.
 - Restating type annotations or signatures.
 - TODO/FIXME without a tracked issue or owner — either fix it now or file it; don't leave drift markers.
