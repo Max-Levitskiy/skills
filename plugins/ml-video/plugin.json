@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ml-video",
+  "description": "Make short product videos for the web. whats-new finds a site's latest user-facing changes, films them in the real product and renders a captioned, branded MP4 for social media.",
+  "version": "0.1.0"
+}

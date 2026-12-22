@@ -316,6 +316,27 @@
         "codex",
         "antigravity"
       ]
+    },
+    {
+      "name": "ml-video",
+      "source": "./plugins/ml-video",
+      "description": "Make short product videos for the web. whats-new finds a site's latest user-facing changes, films them in the real product and renders a captioned, branded MP4 for social media.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "author": {
+        "name": "Max Levitskiy"
+      },
+      "category": "productivity",
+      "keywords": [
+        "video",
+        "release-notes",
+        "changelog",
+        "social-media",
+        "demo",
+        "playwright",
+        "claude-skill",
+        "codex-skill"
+      ]
     }
   ]
 }

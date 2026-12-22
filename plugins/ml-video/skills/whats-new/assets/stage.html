@@ -1,0 +1,158 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  html, body { overflow: hidden; background: var(--bg); }
+  #stage { position: relative; width: var(--w); height: var(--h); overflow: hidden; color: var(--fg); font-family: var(--font), system-ui, sans-serif;
+    background: radial-gradient(60% 60% at 88% 4%, color-mix(in srgb, var(--accent) 22%, transparent), transparent), radial-gradient(50% 50% at 6% 100%, color-mix(in srgb, var(--accent) 14%, transparent), transparent), var(--bg); }
+  #window { position: absolute; overflow: hidden; border-radius: 14px; outline: 1px solid color-mix(in srgb, var(--fg) 20%, transparent);
+    box-shadow: 0 30px 80px rgb(0 0 0 / .4), 0 0 70px color-mix(in srgb, var(--accent) 18%, transparent); }
+  #camera { position: absolute; inset: 0; transform-origin: 0 0; }
+  #camera img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -3px 0 0 -4px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .5)); }
+  #ripple { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 45%, transparent); border: 3px solid var(--accent); }
+  #caption { position: absolute; display: flex; gap: 24px; }
+  .landscape #caption { left: 192px; right: 192px; top: 936px; height: 112px; align-items: center; }
+  .square #caption { left: 50px; right: 50px; bottom: 30px; height: 220px; flex-direction: column; justify-content: center; gap: 18px; }
+  .vertical #caption { left: 90px; right: 90px; top: 190px; height: 250px; flex-direction: column; justify-content: flex-end; gap: 22px; }
+  #chapter { flex: none; align-self: flex-start; padding: 11px 20px; border-radius: 99px; font-size: 24px; font-weight: 700; letter-spacing: .04em;
+    background: color-mix(in srgb, var(--accent) 26%, var(--bg)); border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent); }
+  .landscape #chapter { align-self: center; }
+  #text { font-size: 42px; font-weight: 600; line-height: 1.22; letter-spacing: -.01em; text-wrap: balance; }
+  .vertical #text, .square #text { font-size: 48px; }
+  .card { position: absolute; inset: 0; background: var(--bg) center / cover no-repeat; }
+  .card .veil { position: absolute; inset: 0; }
+  .landscape .card .veil { background: linear-gradient(90deg, var(--bg) 30%, color-mix(in srgb, var(--bg) 55%, transparent) 48%, transparent 62%); }
+  .square .card .veil, .vertical .card .veil { background: linear-gradient(0deg, var(--bg) 42%, transparent 72%); }
+  .card:not(.art) .veil { background: radial-gradient(70% 80% at 95% 0, color-mix(in srgb, var(--accent) 34%, transparent), transparent); }
+  .card .copy { position: absolute; display: flex; flex-direction: column; gap: 30px; }
+  .landscape .card .copy { left: 130px; width: 780px; top: 170px; bottom: 90px; justify-content: center; }
+  .landscape .card:not(.art) .copy { width: 1400px; }
+  .square .card .copy { left: 80px; right: 80px; bottom: 90px; height: 520px; justify-content: flex-end; }
+  .vertical .card .copy { left: 90px; right: 90px; bottom: 400px; height: 760px; justify-content: flex-end; }
+  .kicker { font-size: 30px; font-weight: 700; color: var(--accentText); }
+  .title { font-size: 96px; font-weight: 800; line-height: 1.04; letter-spacing: -.03em; text-wrap: balance; white-space: pre-line; }
+  .sub { font-size: 38px; line-height: 1.35; color: var(--muted); text-wrap: pretty; }
+  .brand { position: absolute; display: flex; align-items: center; font-weight: 800; letter-spacing: -.02em; }
+  .brand img { height: 1.15em; }
+  .card .brand { font-size: 52px; left: 130px; top: 90px; }
+  .square .card .brand { left: 80px; top: 80px; } .vertical .card .brand { left: 90px; top: 230px; }
+</style>
+<div id="stage">
+  <div id="window"><div id="camera"><img id="frame"><img id="before"></div>
+    <div id="ripple"></div>
+    <svg id="cursor" viewBox="0 0 30 30"><path d="M4 3v21l5.6-5.2 3.6 8.2 4-1.8-3.6-8h7.6z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>
+  </div>
+  <div id="caption"><div id="chapter"></div><div id="text"></div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ease = (p) => (p = clamp(p, 0, 1), p * p * p * (p * (p * 6 - 15) + 10));
+const FADE = 0.5, CUT = 0.3, ZOOM = 0.7, MAX_ZOOM = 1.7;
+let D, intro, outro, win, notes = [];
+
+// Index of the last entry at or before t.
+function at(list, t) {
+  let lo = 0, hi = list.length - 1, found = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (list[mid].t <= t + 1e-6) { found = mid; lo = mid + 1; } else hi = mid - 1; }
+  return found;
+}
+function fit(node, box, label) {
+  const start = parseFloat(getComputedStyle(node).fontSize);
+  let size = start;
+  while (size > start * 0.5 && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)) node.style.fontSize = (size -= 2) + "px";
+  if (size < start * 0.72) notes.push(`${label} had to shrink to ${Math.round(size / start * 100)}%: shorten it.`);
+}
+function brand(parent) {
+  const node = document.createElement("div");
+  node.className = "brand";
+  if (D.brand.logo) { const img = new Image(); img.src = D.brand.logo; node.append(img); } else node.textContent = D.brand.name;
+  parent.append(node);
+}
+function card(copy, label) {
+  if (!copy) return null;
+  const node = document.createElement("div");
+  node.className = "card" + (copy.art ? " art" : "");
+  if (copy.art) node.style.backgroundImage = `url("${copy.art}")`;
+  node.innerHTML = '<div class="veil"></div><div class="copy"></div>';
+  const box = node.querySelector(".copy");
+  for (const part of ["kicker", "title", "sub"]) if (copy[part]) {
+    const line = document.createElement("div"); line.className = part; line.textContent = copy[part]; box.append(line);
+  }
+  brand(node);
+  $("stage").append(node);
+  fit(box.querySelector(".title"), box, label);
+  return { node, length: copy.seconds || 3.5 };
+}
+window.init = async (data) => {
+  D = data;
+  const root = document.documentElement.style, c = D.brand.colors;
+  for (const [key, value] of Object.entries({ bg: c.bg, fg: c.fg, muted: c.muted, accent: c.accent, accentText: c.accentText || c.accent, font: D.brand.font ? `"${D.brand.font}"` : "system-ui", w: D.size[0] + "px", h: D.size[1] + "px" })) root.setProperty("--" + key, value);
+  for (const href of D.brand.fontCss || []) await new Promise((done) => {
+    const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href, onload: done, onerror: () => { notes.push(`Font stylesheet did not load: ${href}`); done(); } });
+    document.head.append(link);
+  });
+  if (D.brand.font) {
+    await Promise.all([400, 600, 700, 800].map((w) => document.fonts.load(`${w} 40px "${D.brand.font}"`).catch(() => {})));
+    if (D.brand.fontCss?.length && ![...document.fonts].some((f) => f.status === "loaded")) notes.push(`Font "${D.brand.font}" did not load: a fallback was used.`);
+  }
+  $("stage").className = D.format;
+  const [vw, vh] = D.viewport;
+  win = { ...D.window, height: D.window.width * vh / vw, unit: D.window.width / vw };
+  Object.assign($("window").style, { left: win.x + "px", top: win.y + "px", width: win.width + "px", height: win.height + "px" });
+  intro = card(D.intro, "Intro title"); outro = card(D.outro, "Outro title");
+  D.captions.forEach((cap) => { setCaption(cap); fit($("text"), $("caption"), `Caption "${cap.text}"`); cap.size = $("text").style.fontSize; });
+  await Promise.all([...document.images].filter((i) => i.src).map((i) => i.decode().catch(() => notes.push(`Image did not load: ${i.src.slice(0, 120)}`))));
+  const start = intro ? intro.length - FADE : 0;
+  D.start = start; D.end = start + D.duration;
+  return { start, total: D.end + (outro ? outro.length - FADE : 0), notes };
+};
+function setCaption(cap) {
+  $("chapter").textContent = cap.chapter || ""; $("chapter").style.display = cap.chapter ? "" : "none";
+  $("text").textContent = cap.text; $("text").style.fontSize = cap.size || "";
+}
+function view(i, t) {
+  if (i < 0) return { z: 1, x: 0, y: 0 };
+  const { box, t: t0, hard } = D.focus[i], [vw, vh] = D.viewport;
+  let to = { z: 1, x: 0, y: 0 };
+  if (box) {
+    const z = clamp(Math.min(vw * 0.88 / box.width, vh * 0.88 / box.height), 1, MAX_ZOOM);
+    to = { z, x: clamp(box.x + box.width / 2 - vw / z / 2, 0, vw - vw / z), y: clamp(box.y + box.height / 2 - vh / z / 2, 0, vh - vh / z) };
+  }
+  if (hard || t >= t0 + ZOOM) return to;
+  const from = view(i - 1, t0), p = ease((t - t0) / ZOOM);
+  return { z: from.z + (to.z - from.z) * p, x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p };
+}
+async function show(img, file) { if (img.dataset.file !== file) { img.dataset.file = file; img.src = D.base + file; await img.decode(); } }
+// Draws time T of the finished video; the returned string is equal when the picture is.
+window.seek = async (T) => {
+  const t = clamp(T - D.start, 0, D.duration - 0.001);
+  const f = Math.max(0, at(D.frames, t));
+  await show($("frame"), D.frames[f].file);
+  const cut = at(D.cutList, t), since = cut > 0 ? t - D.cutList[cut].t : 9;
+  let before = 0;
+  if (since < CUT) { const old = at(D.frames, D.cutList[cut].t - 0.002); if (old >= 0 && old < f) { await show($("before"), D.frames[old].file); before = 1 - ease(since / CUT); } }
+  $("before").style.opacity = before;
+
+  const cam = view(at(D.focus, t), t), k = win.unit * cam.z;
+  $("camera").style.transform = `scale(${cam.z}) translate(${-cam.x * win.unit}px, ${-cam.y * win.unit}px)`;
+  const m = at(D.moves, t), a = D.moves[Math.max(0, m)], b = D.moves[m + 1];
+  const p = b && !b.jump && b.t - a.t < 0.12 ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
+  const x = ((p ? a.x + (b.x - a.x) * p : a.x) - cam.x) * k, y = ((p ? a.y + (b.y - a.y) * p : a.y) - cam.y) * k;
+  $("cursor").style.transform = `translate(${x}px, ${y}px)`;
+  const click = at(D.clickList, t), r = click < 0 ? 1 : (t - D.clickList[click].t) / 0.45;
+  Object.assign($("ripple").style, { left: x + "px", top: y + "px", opacity: r < 1 ? 1 - r : 0, transform: `scale(${0.3 + 0.9 * Math.min(r, 1)})` });
+
+  const n = Math.max(0, at(D.captions, t)), cap = D.captions[n], ends = D.captions[n + 1]?.t ?? D.duration;
+  setCaption(cap);
+  const shown = Math.min(1, (t - cap.t) / 0.25, n === D.captions.length - 1 ? 1 : (ends - t) / 0.15);
+  $("text").style.opacity = clamp(shown, 0, 1);
+
+  const inn = intro ? 1 - ease((T - D.start) / FADE) : 0, out = outro ? ease((T - (D.end - FADE)) / FADE) : 0;
+  if (intro) { intro.node.style.opacity = inn; intro.node.style.visibility = inn ? "" : "hidden"; }
+  if (outro) { outro.node.style.opacity = out; outro.node.style.visibility = out ? "" : "hidden"; }
+  const n4 = (v) => v.toFixed(3);
+  return inn === 1 ? "intro" : out === 1 ? "outro" : [f, n4(before), n4(cam.z), n4(cam.x), n4(cam.y), n4(x), n4(y), n4(Math.min(r, 1)), n, n4(clamp(shown, 0, 1)), n4(inn), n4(out)].join();
+};
+</script>
