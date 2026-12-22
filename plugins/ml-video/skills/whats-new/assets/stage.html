@@ -49,7 +49,8 @@
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (p) => (p = clamp(p, 0, 1), p * p * p * (p * (p * 6 - 15) + 10));
-const FADE = 0.5, CUT = 0.3, ZOOM = 0.7, MAX_ZOOM = 1.7;
+const FADE = 0.5, MAX_ZOOM = 1.7;
+let CUT = 0.3, ZOOM = 0.7;
 let D, intro, outro, win, notes = [];
 
 // Index of the last entry at or before t.
@@ -87,6 +88,7 @@ function card(copy, label) {
 }
 window.init = async (data) => {
   D = data;
+  if (D.rehearsal) CUT = ZOOM = 0; // a rehearsal is too quick for transitions to finish
   const root = document.documentElement.style, c = D.brand.colors;
   for (const [key, value] of Object.entries({ bg: c.bg, fg: c.fg, muted: c.muted, accent: c.accent, accentText: c.accentText || c.accent, font: D.brand.font ? `"${D.brand.font}"` : "system-ui", w: D.size[0] + "px", h: D.size[1] + "px" })) root.setProperty("--" + key, value);
   for (const href of D.brand.fontCss || []) await new Promise((done) => {
@@ -121,7 +123,7 @@ function view(i, t) {
     to = { z, x: clamp(box.x + box.width / 2 - vw / z / 2, 0, vw - vw / z), y: clamp(box.y + box.height / 2 - vh / z / 2, 0, vh - vh / z) };
   }
   if (hard || t >= t0 + ZOOM) return to;
-  const from = view(i - 1, t0), p = ease((t - t0) / ZOOM);
+  const from = view(i - 1, t0), p = ZOOM ? ease((t - t0) / ZOOM) : 1;
   return { z: from.z + (to.z - from.z) * p, x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p };
 }
 async function show(img, file) { if (img.dataset.file !== file) { img.dataset.file = file; img.src = D.base + file; await img.decode(); } }
@@ -146,10 +148,11 @@ window.seek = async (T) => {
 
   const n = Math.max(0, at(D.captions, t)), cap = D.captions[n], ends = D.captions[n + 1]?.t ?? D.duration;
   setCaption(cap);
-  const shown = Math.min(1, (t - cap.t) / 0.25, n === D.captions.length - 1 ? 1 : (ends - t) / 0.15);
+  const shown = D.rehearsal ? 1 : Math.min(1, (t - cap.t) / 0.25, n === D.captions.length - 1 ? 1 : (ends - t) / 0.15);
   $("text").style.opacity = clamp(shown, 0, 1);
 
-  const inn = intro ? 1 - ease((T - D.start) / FADE) : 0, out = outro ? ease((T - (D.end - FADE)) / FADE) : 0;
+  const cards = (from, sharp) => D.rehearsal ? +(T >= sharp) : ease((T - from) / FADE);
+  const inn = intro ? 1 - cards(D.start, D.start) : 0, out = outro ? cards(D.end - FADE, D.end) : 0;
   if (intro) { intro.node.style.opacity = inn; intro.node.style.visibility = inn ? "" : "hidden"; }
   if (outro) { outro.node.style.opacity = out; outro.node.style.visibility = out ? "" : "hidden"; }
   const n4 = (v) => v.toFixed(3);

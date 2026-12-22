@@ -15,9 +15,9 @@ export async function record(board, format, dir, { rehearse = false } = {}) {
 
   // Screencast frames ignore an emulated deviceScaleFactor; only the browser-wide flag yields dense pixels.
   const browser = await chromium().launch({ args: [`--force-device-scale-factor=${DENSITY}`, "--hide-scrollbars"] });
-  const log = { format: format.name, viewport: [width, height], frames: [], captions: [], cuts: [], moves: [], clicks: [], focus: [], scenes: [] };
+  const log = { rehearsal: rehearse, format: format.name, viewport: [width, height], frames: [], captions: [], cuts: [], moves: [], clicks: [], focus: [], scenes: [] };
   const actors = new Map();
-  let camera = null, elapsed = 0, since = null, scene = null, caption = null, stills = 0;
+  let camera = null, elapsed = 0, since = null, scene = null, caption = null;
 
   const now = () => elapsed + (since === null ? 0 : seconds() - since);
   const pace = (ms) => sleep(rehearse ? Math.min(ms, 60) : ms);
@@ -76,18 +76,17 @@ export async function record(board, format, dir, { rehearse = false } = {}) {
     if (!caption) return;
     const left = readingTime(caption.text) - (now() - caption.t);
     if (left > 0) await pace(left * 1000);
-    if (rehearse && camera.latest) {
-      const file = `rehearsal-${String(++stills).padStart(2, "0")}.jpg`;
-      writeFileSync(join(dir, file), camera.latest);
-      console.log(`${file}  ${caption.chapter}: ${caption.text}`);
-    }
+    if (rehearse) await sleep(250); // a still needs the page to have painted
     caption = null;
   }
-  async function glide(x, y) {
+  async function glide(x, y, slow = 1) {
     const [fromX, fromY] = camera.mouse;
-    const steps = rehearse ? 1 : Math.round(Math.min(36, 12 + Math.hypot(x - fromX, y - fromY) / 25));
-    for (let i = 1; i <= steps; i++) {
-      const p = i / steps, e = p * p * (3 - 2 * p);
+    // Paced by the clock, not by steps: on a WebGL page each mouse move can take 100 ms to return.
+    const length = rehearse ? 0 : Math.min(900, 300 + Math.hypot(x - fromX, y - fromY) * 0.7) * slow;
+    const began = Date.now();
+    for (let p = 0; p < 1;) {
+      p = length ? Math.min(1, (Date.now() - began + 14) / length) : 1;
+      const e = p * p * (3 - 2 * p);
       const at = [fromX + (x - fromX) * e, fromY + (y - fromY) * e];
       await camera.page.mouse.move(...at);
       if (since !== null) log.moves.push({ t: now(), x: at[0], y: at[1] });
@@ -161,6 +160,16 @@ export async function record(board, format, dir, { rehearse = false } = {}) {
       await target.pressSequentially(text, { delay: rehearse ? 0 : Math.min(70, 1800 / text.length) });
       await pace(300);
     },
+    /** Press on the target, move by dx,dy and release: sliders, maps, 3D viewers. */
+    async drag(target, dx, dy = 0) {
+      await reach(target);
+      const [x, y] = camera.mouse;
+      await camera.page.mouse.down();
+      if (since !== null) log.clicks.push(now());
+      await glide(x + dx, y + dy, 1.6);
+      await camera.page.mouse.up();
+      await pace(300);
+    },
     async press(target, key, times = 1) {
       await reach(target);
       await target.focus();
@@ -170,6 +179,13 @@ export async function record(board, format, dir, { rehearse = false } = {}) {
       const steps = rehearse ? 1 : Math.max(20, Math.round(Math.abs(pixels) / 16));
       for (let i = 0; i < steps; i++) { await camera.page.mouse.wheel(0, pixels / steps); await pace(16); }
       await pace(300);
+    },
+    /** Bring a locator to the middle of the page: smoothly on camera, at once off camera. */
+    async scrollTo(target) {
+      if (since === null) return target.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      const box = await target.boundingBox();
+      if (!box) throw new Error(`Not visible: ${target}`);
+      await studio.scroll(box.y + box.height / 2 - height / 2);
     },
     /** Zoom to a locator or {x,y,width,height}; null returns to the whole page. */
     async focus(target) {

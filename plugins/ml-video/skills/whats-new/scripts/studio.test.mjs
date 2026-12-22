@@ -56,6 +56,24 @@ for (const [format, size] of [["landscape", "1920x1080"], ["square", "1080x1080"
   });
 }
 
+test("a rehearsal is quick and shows the framing; drag, scrollTo and look work", { timeout: 60_000 }, async (t) => {
+  const page = html('<div style="height:2000px"></div><div id=pad style="width:300px;height:200px;background:#ccc"></div><script>pad.onmousedown=()=>down=1;down=0;pad.onmousemove=e=>{if(down&&e.buttons)pad.dataset.moved=1}</script>');
+  const { dir, board } = workspace(t, storyboard(`
+    await s.page.goto(${JSON.stringify(page)});
+    const pad = s.page.locator("#pad");
+    await s.scrollTo(pad);
+    await s.scene("Drag", "A caption that would take several seconds to read at full speed.", async () => {
+      await s.focus(pad); await s.drag(pad, 80, 20);
+      if (await pad.getAttribute("data-moved") !== "1") throw new Error("not dragged");
+    });`));
+  const { stdout } = await run("rehearse", board, "--format", "vertical");
+  const folder = join(dir, "out", "rehearsal-vertical");
+  assert.ok(existsSync(join(folder, "review", "sheet-1.png")), stdout);
+  assert.ok(JSON.parse(readFileSync(join(folder, "timeline.json"), "utf8")).duration < 2.5);
+  const look = await run("look", page, dir);
+  assert.match(look.stdout, /"backgrounds"/);
+});
+
 test("a failure names its scene and leaves a screenshot", { timeout: 60_000 }, async (t) => {
   const { dir, board } = workspace(t, storyboard(`await s.scene("Broken", "Never works.", () => s.page.locator("#nope").click({ timeout: 500 }));`));
   await assert.rejects(run("rehearse", board), (e) => /Scene "Broken" failed/.test(e.stderr));

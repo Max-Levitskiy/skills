@@ -55,9 +55,11 @@ between scenes never appears.
 | `s.offCamera(fn)` | Inside a scene, runs `fn` unfilmed and joins the two sides with a quick dissolve. |
 | `s.click(loc)` `s.hover(loc)` `s.type(loc, text)` | Moves the visible cursor there first. `type` clears the field. |
 | `s.press(loc, key, times)` | Key presses at a watchable speed: sliders, lists, shortcuts. |
+| `s.drag(loc, dx, dy)` | Presses in the middle of `loc`, moves by that much, releases: sliders, maps, 3D viewers. |
 | `s.scroll(pixels)` | Smooth scroll under the cursor. |
-| `s.focus(loc or {x,y,width,height})` | Zooms in, at most 1.7×. `s.focus(null)` zooms out. Each scene starts zoomed out. |
-| `s.hold(ms)` | Waits on camera. Captions already hold long enough to be read. |
+| `s.scrollTo(loc)` | Brings `loc` to the middle of the page: smoothly in a scene, at once outside one. |
+| `s.focus(loc or {x,y,width,height})` | Zooms in, at most 1.7×. `s.focus(null)` zooms out. Each scene starts zoomed out. An element as wide as the page barely zooms, which is most of them in vertical. |
+| `s.hold(ms)` | Waits on camera, to linger on a result. It counts towards the caption's reading time, so a short hold may add nothing. |
 | `s.actor(name, options)` | A second signed-in user in a separate session. Returns their page. |
 | `s.use(name or page)` | Points the camera at another actor, or at a popup page. |
 | `s.format` | The current format, for steps that differ on the mobile layout. |
@@ -75,6 +77,6 @@ rest. A plain `locator.click()` in a scene works, but the cursor does not move.
   settled, and zoom out before clicking something elsewhere.
 - **The second run fails.** Records from the first run are in the way. Create
   data with a fresh user or a unique suffix that viewers will not see.
-- **Motion is missing.** Headless Chromium draws WebGL in software, so heavy 3D
-  runs at a low frame rate. Keep such scenes short.
+- **3D looks jerky.** Headless Chromium draws WebGL in software, at 5 to 15 frames
+  a second for heavy scenes. Use one short drag and let the model load off camera.
 - **The header overlaps at 1280 px.** Set a wider `viewport` for that format.

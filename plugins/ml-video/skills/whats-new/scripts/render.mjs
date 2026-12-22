@@ -39,7 +39,7 @@ export async function render(board, format, dir, { root, music }) {
       await page.goto(pathToFileURL(STAGE).href);
       return { page, info: await page.evaluate((d) => window.init(d), data), sig: null, shot: null };
     };
-    const stages = await Promise.all(Array.from({ length: Math.min(4, Math.max(1, cpus().length >> 1)) }, open));
+    const stages = await Promise.all(Array.from({ length: log.rehearsal ? 1 : Math.min(4, Math.max(1, cpus().length >> 1)) }, open));
     const { start, total, notes } = stages[0].info;
     const count = Math.round(total * FPS);
     const picture = async (stage, time) => {
@@ -47,6 +47,13 @@ export async function render(board, format, dir, { root, music }) {
       if (sig !== stage.sig) { stage.shot = await stage.page.screenshot({ type: "jpeg", quality: 94 }); stage.sig = sig; }
       return stage.shot;
     };
+
+    const reviewed = () => review(browser, stages[0], picture, data, { start, total, dir, width, height });
+    if (log.rehearsal) {
+      console.log(`Review: ${(await reviewed()).join("  ")}`);
+      for (const note of notes) console.log(`WARNING ${note}`);
+      return;
+    }
 
     const name = `${board.name}-${format.name}.mp4`, output = join(root, name);
     const sound = music
@@ -72,15 +79,18 @@ export async function render(board, format, dir, { root, music }) {
     const [code] = await closed;
     if (code) throw new Error(`ffmpeg exited with ${code}`);
 
-    const sheets = await review(browser, stages[0], picture, data, { start, total, dir, width, height });
+    const sheets = await reviewed();
     for (const [i, cap] of log.captions.entries()) {
       const length = (log.captions[i + 1]?.t ?? log.duration) - cap.t;
       if (length < readingTime(cap.text) - 0.3) notes.push(`Caption "${cap.text}" is up for ${length.toFixed(1)} s, too short to read.`);
     }
     for (const [i, scene] of log.scenes.entries()) {
       const end = log.scenes[i + 1]?.t ?? log.duration;
-      if (log.frames.filter((f) => f.t > scene.t + 0.3 && f.t < end).length < 3) notes.push(`Scene "${scene.chapter}" barely moves: does the picture show what the caption claims?`);
+      const changed = log.frames.some((f) => f.t > scene.t + 0.3 && f.t < end) || log.focus.some((f) => f.box && f.t >= scene.t && f.t < end);
+      if (!changed) notes.push(`Scene "${scene.chapter}" is a still picture: does it show what the caption claims?`);
+      if (end - scene.t > 13) notes.push(`Scene "${scene.chapter}" runs ${Math.round(end - scene.t)} s: trim it, or move slow steps off camera.`);
     }
+    if (total < 20) notes.push(`${Math.round(total)} s is short: is there another change worth a scene, or a result to linger on?`);
     if (total > 90) notes.push(`${Math.round(total)} s is long for a feed: aim for 30 to 60.`);
     console.log(`${output}\n${total.toFixed(1)} s, ${width}x${height}, ${(statSync(output).size / 1e6).toFixed(1)} MB`);
     console.log(`Review: ${sheets.join("  ")}`);
@@ -90,7 +100,7 @@ export async function render(board, format, dir, { root, music }) {
   }
 }
 
-// Labelled stills: how each scene opens, and how each caption looks when it is about to leave.
+// Labelled stills: how each scene opens, a look every few seconds, and how each caption ends.
 async function review(browser, stage, picture, data, { start, total, dir, width, height }) {
   const out = join(dir, "review");
   rmSync(out, { recursive: true, force: true });
@@ -99,8 +109,10 @@ async function review(browser, stage, picture, data, { start, total, dir, width,
   if (data.intro) stills.push({ T: 1, label: "intro" });
   data.captions.forEach((cap, i) => {
     const opens = data.scenes.some((s) => Math.abs(s.t - cap.t) < 0.05);
-    if (opens) stills.push({ T: start + cap.t + 0.55, label: `opens: ${cap.chapter}` });
-    stills.push({ T: start + (data.captions[i + 1]?.t ?? data.duration) - 0.6, label: `${cap.chapter}: end of "${cap.text}"` });
+    if (opens && !data.rehearsal) stills.push({ T: start + cap.t + 0.55, label: `opens: ${cap.chapter}` });
+    const ends = data.captions[i + 1]?.t ?? data.duration;
+    if (!data.rehearsal) for (let t = cap.t + 2.5; t < ends - 2; t += 2.5) stills.push({ T: start + t, label: `during "${cap.text}"` });
+    stills.push({ T: start + ends - (data.rehearsal ? 0.02 : 0.6), label: `${cap.chapter}: end of "${cap.text}"` });
   });
   if (data.outro) stills.push({ T: total - 0.5, label: "outro" });
   for (const still of stills) still.src = "data:image/jpeg;base64," + (await picture(stage, still.T)).toString("base64");

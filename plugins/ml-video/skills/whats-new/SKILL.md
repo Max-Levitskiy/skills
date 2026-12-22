@@ -21,7 +21,8 @@ only for what you cannot find.
 - **The product**: a URL, a repository, or both.
 - **The range**: what counts as latest. If `~/Videos/whats-new/<site>/` holds an
   earlier video, start where its `release.json` ends. Otherwise use what the user
-  named, else the last release tag, else the last 30 days.
+  named, else the last 30 days. Reach further back when that yields fewer than
+  two changes worth showing.
 - **The format**: `landscape` (X, LinkedIn, YouTube) unless the user names a
   place. `square` suits feeds; `vertical` suits Reels, Shorts and TikTok and
   films the mobile layout.
@@ -30,15 +31,27 @@ Work in `~/Videos/whats-new/<site>/<YYYY-MM-DD>/`, or where the user says.
 
 ## 2. Find the news
 
-- **Repository**: list merged PRs and commits in the range, then read the diffs
-  of the ones that touch what a user sees. Titles mislead in both directions.
-- **URL only**: read the site's changelog, release notes, blog or news page. With
-  none of these, ask the user what is new: a site alone cannot tell you.
+- **Repository**: fetch first and read the remote default branch, since local
+  checkouts go stale. In a busy repository, narrow to the folders that hold pages
+  and components (`git log origin/main --since=… -- <paths>`), then read the diffs
+  of what is left. Titles mislead in both directions.
+- **URL only**: read the site's changelog, release notes, blog or news page, and
+  the releases of any public repository it links to. Check that a release is
+  published: a tag alone is not. If all of that is empty, ask the user what is
+  new.
 
 Pick one to four changes a customer would care about, strongest first. Leave out
-refactors, fixes nobody noticed, and anything you cannot show on screen.
+refactors, fixes nobody noticed, and anything you cannot show on screen. "New"
+means customers first got it in the range: a new guide to an old feature is not
+a new feature.
 
-Then open each one in the place you will film it and use it by hand. A change
+When the product is a command-line tool or a library, its website can only show
+documentation. Say so before filming, and let the user choose between that and a
+terminal recording made with another tool.
+
+Then open each one in the place you will film it and use it by hand. Start with
+`studio look <url>`, which saves a screenshot at the filmed size and a list of the
+page's controls to take selectors from. A change
 that is merged can still be undeployed, behind a flag or broken. Drop what you
 cannot reproduce. When you film something that is not live for customers yet, the
 outro says "Coming soon".
@@ -74,8 +87,9 @@ folder.
   not. Name nothing the picture does not show.
 - **Scenes**: open on a picture that already looks good and end on the result.
   Sign-in, navigation and loading happen outside scenes or in `offCamera`.
-- **Brand**: take the colours, font and logo from the site itself: its CSS
-  variables, computed styles and logo file.
+- **Brand**: take the colours, font and logo from the site itself. `studio look`
+  prints them. A wordmark built from inline SVG and text can be saved with a
+  Playwright element screenshot, `omitBackground: true`.
 - **Cards**: the intro names the news in two to five words. The outro has one
   line and the address. Card art is optional. If an image generation skill such
   as `ml-images:generate` is available and the user wants it, ask for art with no
@@ -85,19 +99,21 @@ folder.
 ## 5. Film
 
 ```bash
-studio rehearse storyboard.mjs --format landscape   # fast: checks selectors, one still per caption
+studio rehearse storyboard.mjs --format landscape   # fast: checks selectors and framing
 studio record   storyboard.mjs --format landscape
 studio render   storyboard.mjs --format landscape   # re-run alone after changing brand, intro or outro
 ```
 
-Rehearse until it passes, looking at the stills each time. A failure names its
+Rehearse until it passes, viewing the review sheet each time. It shows captions,
+cursor and zooms as they will be framed. A failure names its
 scene and saves a screenshot. Give each format its own rehearsal, since the
 layout differs. Film one format at a time: a busy machine drops frames.
 
 ## 6. Watch it, then fix it
 
-`render` prints warnings and writes review sheets: stills of how each scene opens
-and how each caption ends. View every sheet and check each still:
+`render` prints warnings and writes review sheets: stills of how each scene opens,
+of long captions every few seconds, and of how each caption ends. View every sheet
+and check each still:
 
 - The picture proves the caption, and the result is on screen when it ends.
 - The scene opens on finished content rather than a blank area, spinner or
