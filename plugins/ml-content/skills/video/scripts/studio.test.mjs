@@ -11,7 +11,7 @@ import { ffmpeg } from "./toolchain.mjs";
 const STUDIO = fileURLToPath(new URL("./studio.mjs", import.meta.url));
 const run = (...args) => promisify(execFile)(process.execPath, [STUDIO, ...args]);
 function workspace(t, source) {
-  const dir = mkdtempSync(join(tmpdir(), "ml-video-")), board = join(dir, "storyboard.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ml-content-")), board = join(dir, "storyboard.mjs");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(board, source);
   return { dir, board };

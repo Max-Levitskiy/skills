@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const CACHE = process.env.ML_VIDEO_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ml-video");
+const CACHE = process.env.ML_CONTENT_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "ml-content");
 
 export function setup() {
   mkdirSync(CACHE, { recursive: true });

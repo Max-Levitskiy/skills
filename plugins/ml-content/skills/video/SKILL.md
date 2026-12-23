@@ -1,5 +1,5 @@
 ---
-name: whats-new
+name: video
 description: Make a short "what's new" video for a website or web app - find the latest user-facing changes, film them in the real product, and render a captioned, branded MP4 for social media. Use when the user wants a feature-update, release, changelog, launch or demo video of a site, or asks to show new features or a PR on video, in landscape, square or vertical.
 ---
 
