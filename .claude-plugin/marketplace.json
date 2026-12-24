@@ -10,7 +10,7 @@
       "name": "ml-slop",
       "source": "./plugins/ml-slop",
       "description": "Find and score AI-generation slop. text measures information density and semantic repetition in prose, and can rewrite to remove it; code scores a git diff or standalone files for duplication, dead code, redundant comments, verbosity, over-abstraction, error masking, convention violations, hallucinated dependencies, and performance waste. comments is the writing-side rule: a comment only for a non-obvious why, constraint, invariant, or workaround, and explicit invocation only.",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "license": "MIT",
       "author": {
         "name": "Max Levitskiy"
@@ -315,6 +315,27 @@
         "image-generation",
         "codex",
         "antigravity"
+      ]
+    },
+    {
+      "name": "ml-content",
+      "source": "./plugins/ml-content",
+      "description": "Make content about your product. video finds a site's latest user-facing changes, films them in the real product and renders a captioned, branded MP4 for social media.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "author": {
+        "name": "Max Levitskiy"
+      },
+      "category": "productivity",
+      "keywords": [
+        "video",
+        "release-notes",
+        "changelog",
+        "social-media",
+        "demo",
+        "playwright",
+        "claude-skill",
+        "codex-skill"
       ]
     }
   ]
