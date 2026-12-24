@@ -11,14 +11,14 @@ type On = Parameters<typeof mock.env>[0]
 function machine(on: On, options: { stderr?: string; size?: number } = {}) {
   mock.env(on, { HOME: '/Users/test' })
   const drawn = new Set<string>()
-  const runs: { argv: readonly string[]; stdin?: string }[] = []
+  const runs: { argv: readonly string[]; cwd?: string }[] = []
   on('fs.exists', ($, e) => ({ value: drawn.has(e.path) }))
   on('fs.stat', () => ({ value: { kind: 'file', size: options.size ?? 24, mtimeMs: 0, isLink: false, version: 1 } }) as never)
   on('fs.read', () => ({ value: { base64: PNG } }) as never)
   on('process.run', ($, e) => {
-    runs.push({ argv: e.argv, stdin: e.init?.stdin } as never)
+    runs.push({ argv: e.argv, cwd: e.init?.cwd } as never)
     if (options.stderr !== undefined) return { value: { exitCode: 1, stdout: '', stderr: options.stderr } } as never
-    if (e.argv[0] === 'bun') drawn.add(e.argv[3]!)
+    if (e.argv[0] === 'bun') drawn.add(e.argv.at(-1)!)
     return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
   })
   on('ui.render', { component: 'CodeBlock' }, ($, e) => {
@@ -37,10 +37,10 @@ test('a diagram fence is drawn as a picture, once, and a press opens it', async 
   const image = await ui.find({ type: 'Image' })
   expect(image?.props).toMatchObject({ rows: 10, columns: 40, alt: 'a->b', source: { png: PNG } })
   expect(runs).toHaveLength(1)
-  expect(runs[0]!.argv[2]).toBe('dot')
+  expect(runs[0]!.argv.at(-2)).toBe('dot')
 
   await ui.press({ key: 'open' })
-  expect(runs[1]!.argv.at(-1)).toBe(runs[0]!.argv[3])
+  expect(runs[1]!.argv.at(-1)).toBe(runs[0]!.argv.at(-1))
   await ui.unmount()
 
   const again = await $.ui.mount(block('dot'))
@@ -48,10 +48,18 @@ test('a diagram fence is drawn as a picture, once, and a press opens it', async 
   expect(runs).toHaveLength(2)
 })
 
+test("bun starts in the plugin's folder with .env loading off, never in the project's", async ($, on) => {
+  const runs = machine(on)
+  await (await $.ui.mount(block('d2'))).find({ type: 'Image' })
+  const root = runs[0]!.cwd!
+  expect(root).toMatch(/ml-diagrams$/)
+  expect(runs[0]!.argv.slice(0, 4)).toEqual(['bun', `--cwd=${root}`, '--no-env-file', `${root}/scripts/render.ts`])
+})
+
 test('a picture past what an Image holds is handed over by its name', async ($, on) => {
   const runs = machine(on, { size: 3 * 1024 * 1024 })
   const ui = await $.ui.mount(block('mermaid'))
-  expect((await ui.find({ type: 'Image' }))?.props).toMatchObject({ source: { file: runs[0]!.argv[3], format: 'png' } })
+  expect((await ui.find({ type: 'Image' }))?.props).toMatchObject({ source: { file: runs[0]!.argv.at(-1), format: 'png' } })
 })
 
 test('a diagram that does not parse keeps its source, with the reason under it', async ($, on) => {

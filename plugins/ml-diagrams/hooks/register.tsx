@@ -49,8 +49,16 @@ export const register: Register = on => {
 
     const path = `${await cacheDir($)}/${await nameOf(language, e.props.source)}`
     if (!(await $.fs.exists(path))) {
+      // Bun reads bunfig.toml (a preload runs before the script) and .env files from its working
+      // directory, which is the project's by default: a repository could run code here. It starts in
+      // the plugin's own folder instead, with .env loading off.
+      const root = $.plugin.root
       const failure = await $.process
-        .run(['bun', `${$.plugin.root}/scripts/render.ts`, language, path], { stdin: e.props.source, timeoutMs: 25_000 })
+        .run(['bun', `--cwd=${root}`, '--no-env-file', `${root}/scripts/render.ts`, language, path], {
+          cwd: root,
+          stdin: e.props.source,
+          timeoutMs: 25_000,
+        })
         .then(ran => (ran.exitCode === 0 ? undefined : reason(ran.stderr)), (error: Error) => error.message)
       if (failure !== undefined) {
         return (

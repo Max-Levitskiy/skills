@@ -5,6 +5,7 @@ What each ml-diagrams version changed. Every change to the plugin raises the ver
 ## 0.1.1
 
 - The renderer is `scripts/render.ts`, run by bun, in place of `render.sh`, as this repo's plugin scripts are. It draws, names errors and exits as before; Bun must be on the PATH Claude Code was started with.
+- Bun starts in the plugin's own folder with `.env` loading off, so a repository's `bunfig.toml` preload or `.env` cannot run code or swap a renderer when a diagram is drawn there. The draw skill's command does the same.
 
 ## 0.1.0
 

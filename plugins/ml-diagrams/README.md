@@ -34,7 +34,8 @@ on a diagram.
 ## Network and files
 
 Diagrams are drawn as soon as they appear, so the renderers run with no network access: an image or
-icon URL inside a diagram is never fetched. Pictures are cached in `~/.cache/ml-diagrams`
+icon URL inside a diagram is never fetched. Bun starts in the plugin's own folder with `.env`
+loading off, so a repository's `bunfig.toml` preload or `.env` cannot run code or swap a renderer. Pictures are cached in `~/.cache/ml-diagrams`
 (`$XDG_CACHE_HOME` if set) and removed after 30 days.
 
 ## Develop
