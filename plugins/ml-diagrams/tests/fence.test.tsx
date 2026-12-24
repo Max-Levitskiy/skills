@@ -7,7 +7,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAtAAAAFoAQAAAABWXfG0AAAAi0lEQVR42u3MMQ0AAAw
 
 type On = Parameters<typeof mock.env>[0]
 
-// A disk holding what render.sh drew, and the engine's own code block beneath the mod.
+// A disk holding what render.ts drew, and the engine's own code block beneath the mod.
 function machine(on: On, options: { stderr?: string; size?: number } = {}) {
   mock.env(on, { HOME: '/Users/test' })
   const drawn = new Set<string>()
@@ -18,7 +18,7 @@ function machine(on: On, options: { stderr?: string; size?: number } = {}) {
   on('process.run', ($, e) => {
     runs.push({ argv: e.argv, stdin: e.init?.stdin } as never)
     if (options.stderr !== undefined) return { value: { exitCode: 1, stdout: '', stderr: options.stderr } } as never
-    if (e.argv[0] === 'bash') drawn.add(e.argv[3]!)
+    if (e.argv[0] === 'bun') drawn.add(e.argv[3]!)
     return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
   })
   on('ui.render', { component: 'CodeBlock' }, ($, e) => {

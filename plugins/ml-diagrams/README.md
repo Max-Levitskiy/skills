@@ -7,6 +7,7 @@ place. Click it to open the full-size PNG. `/copy` keeps the source.
 
 - Terminal Claude Code with kitty graphics (kitty, Ghostty, Orca), or iTerm2 3.5+ in fullscreen
   rendering. Elsewhere the source is shown.
+- [Bun](https://bun.sh) on the PATH Claude Code was started with.
 - The renderer for what you draw:
 
 | Block | Install |

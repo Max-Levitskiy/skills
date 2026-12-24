@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const SCRIPT = join(import.meta.dir, "render.sh");
+const SCRIPT = join(import.meta.dir, "render.ts");
 const TOOLS = { mermaid: ["mmdc"], dot: ["dot"], d2: ["d2", "rsvg-convert"] };
 type Language = keyof typeof TOOLS;
 
@@ -30,7 +30,7 @@ afterAll(() => {
 
 async function draw(language: string, source: string, name: string) {
   const out = join(dir, name);
-  const child = Bun.spawn(["bash", SCRIPT, language, out], { stdin: new Blob([source]), stdout: "pipe", stderr: "pipe" });
+  const child = Bun.spawn(["bun", SCRIPT, language, out], { stdin: new Blob([source]), stdout: "pipe", stderr: "pipe" });
   const stderr = await new Response(child.stderr).text();
   return { out, code: await child.exited, stderr };
 }

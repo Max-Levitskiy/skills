@@ -19,7 +19,7 @@ export function pngSize(base64: string): Size | undefined {
   return size.width > 0 && size.height > 0 ? size : undefined
 }
 
-// render.sh draws at twice the natural size, where a line of text is about 18 pixels: at this many
+// render.ts draws at twice the natural size, where a line of text is about 18 pixels: at this many
 // pixels a row, a diagram's labels come out near the size of the words around it.
 const PIXELS_PER_ROW = 36
 

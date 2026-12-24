@@ -27,7 +27,7 @@ no command.
 Pipe the source to the renderer, then give the user the PNG's path:
 
 ```bash
-bash <skill-dir>/../../scripts/render.sh <mermaid|dot|d2> <out.png> < <source-file>
+bun <skill-dir>/../../scripts/render.ts <mermaid|dot|d2> <out.png> < <source-file>
 ```
 
 On failure it exits non-zero and names the syntax error or the missing tool. Fix the source, or
