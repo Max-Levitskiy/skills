@@ -1,5 +1,5 @@
 // ml-diagrams: a mermaid, dot or d2 fence in a reply is drawn as a picture where the code would
-// stand. scripts/render.sh draws it; the PNG is cached by its content. The stored message keeps the
+// stand. scripts/render.ts draws it; the PNG is cached by its content. The stored message keeps the
 // source, so /copy and the model still have it.
 import { atom, read } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
@@ -10,7 +10,7 @@ import type { Language } from './fence'
 const cellPixels = atom({ plugin: 'engine', key: 'cellPixels' } as const, undefined)
 
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000
-// Change it when render.sh draws the same source differently: the old pictures are then left to age out.
+// Change it when render.ts draws the same source differently: the old pictures are then left to age out.
 const DRAWING = '1'
 // An Image takes 2 MiB of bytes; past that the terminal is handed the file's name instead.
 const MAX_BYTES = 2 * 1024 * 1024
@@ -49,8 +49,16 @@ export const register: Register = on => {
 
     const path = `${await cacheDir($)}/${await nameOf(language, e.props.source)}`
     if (!(await $.fs.exists(path))) {
+      // Bun reads bunfig.toml (a preload runs before the script) and .env files from its working
+      // directory, which is the project's by default: a repository could run code here. It starts in
+      // the plugin's own folder instead, with .env loading off.
+      const root = $.plugin.root
       const failure = await $.process
-        .run(['bash', `${$.plugin.root}/scripts/render.sh`, language, path], { stdin: e.props.source, timeoutMs: 25_000 })
+        .run(['bun', `--cwd=${root}`, '--no-env-file', `${root}/scripts/render.ts`, language, path], {
+          cwd: root,
+          stdin: e.props.source,
+          timeoutMs: 25_000,
+        })
         .then(ran => (ran.exitCode === 0 ? undefined : reason(ran.stderr)), (error: Error) => error.message)
       if (failure !== undefined) {
         return (

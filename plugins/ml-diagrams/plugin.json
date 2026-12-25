@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ml-diagrams",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Render mermaid, Graphviz and d2 diagrams to PNG locally, without network access."
 }

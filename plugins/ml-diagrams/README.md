@@ -7,6 +7,7 @@ place. Click it to open the full-size PNG. `/copy` keeps the source.
 
 - Terminal Claude Code with kitty graphics (kitty, Ghostty, Orca), or iTerm2 3.5+ in fullscreen
   rendering. Elsewhere the source is shown.
+- [Bun](https://bun.sh) on the PATH Claude Code was started with.
 - The renderer for what you draw:
 
 | Block | Install |
@@ -33,7 +34,8 @@ on a diagram.
 ## Network and files
 
 Diagrams are drawn as soon as they appear, so the renderers run with no network access: an image or
-icon URL inside a diagram is never fetched. Pictures are cached in `~/.cache/ml-diagrams`
+icon URL inside a diagram is never fetched. Bun starts in the plugin's own folder with `.env`
+loading off, so a repository's `bunfig.toml` preload or `.env` cannot run code or swap a renderer. Pictures are cached in `~/.cache/ml-diagrams`
 (`$XDG_CACHE_HOME` if set) and removed after 30 days.
 
 ## Develop

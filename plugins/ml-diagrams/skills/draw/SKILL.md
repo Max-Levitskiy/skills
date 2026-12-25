@@ -24,10 +24,12 @@ no command.
 
 ## Codex, or when the user wants a file
 
-Pipe the source to the renderer, then give the user the PNG's path:
+Pipe the source to the renderer, then give the user the PNG's path. Give an absolute output path.
+`--cwd` and `--no-env-file` keep Bun from reading the project's `bunfig.toml` and `.env`, which
+could run code or change which renderer is found:
 
 ```bash
-bash <skill-dir>/../../scripts/render.sh <mermaid|dot|d2> <out.png> < <source-file>
+bun --cwd=<skill-dir>/../.. --no-env-file <skill-dir>/../../scripts/render.ts <mermaid|dot|d2> <absolute out.png> < <source-file>
 ```
 
 On failure it exits non-zero and names the syntax error or the missing tool. Fix the source, or
