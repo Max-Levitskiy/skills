@@ -20,7 +20,7 @@ bun <this-skill-dir>/scripts/update-trust.ts --range <base>..<head> [--min-age-d
 bun <this-skill-dir>/scripts/update-trust.ts <pkg>@<old>..<new>...
 ```
 
-It flags release age, a changed publisher or maintainer, a new install script, a changed license, advisories and packages new to the tree. Elsewhere, take the same six from the registry: for a chart or an image, whether the repository and publisher are the same, and which images, permissions, hooks and jobs the new one brings; for an action, that the pinned commit is the tag's in that repository.
+It flags release age, a changed publisher or maintainer, a new install script, a changed license, advisories and packages new to the tree. What it lists as not looked up or not examined is `missing` until you check it by hand. Elsewhere, take the same six from the registry: for a chart or an image, whether the repository and publisher are the same, and which images, permissions, hooks and jobs the new one brings; for an action, that the pinned commit is the tag's in that repository.
 
 A flag is a question. Answer it from the artifact: read a new install script, check that a new publisher is the project's own CI or a known maintainer. The age floor is the repo's own (`minimumReleaseAge` or the like), else 3 days, and an urgent security fix that reaches us waives it. Too young is a hold with a date.
 

@@ -6,7 +6,7 @@
 //   bun update-trust.ts <pkg>@<old>..<new> <pkg>@<new>...       # named, the second form is an addition
 //   options: --min-age-days <n> (default 3), --at <ISO time> (judge as of then, default now)
 //
-// Exit 0: nothing flagged. 10: at least one flag. 1: a lookup failed, so the answer is incomplete.
+// Exit 0: nothing flagged. 10: at least one flag. 1: something was not looked up, so the answer is incomplete.
 
 export type Move = { name: string; from: string | null; to: string };
 type Version = {
@@ -20,42 +20,63 @@ type Version = {
 export type Packument = { time: Record<string, string>; versions: Record<string, Version> };
 export type Advisory = { id: string; published?: string; withdrawn?: string; summary?: string };
 
-const LOCKFILES = /(^|\/)(bun\.lock|package-lock\.json|pnpm-lock\.yaml)$/;
+type NpmEntry = { name?: string; version?: string; resolved?: string; link?: boolean };
+type PnpmResolution = { tarball?: string; repo?: string };
+
+const LOCKFILES = /(^|\/)(bun\.lock|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml)$/;
+const UNREAD_LOCKFILES = /(^|\/)(yarn\.lock|bun\.lockb)$/;
+const PUBLIC = "https://registry.npmjs.org/";
 const DAY = 86_400_000;
 
-/** Split `name@version`, minding the scope's own `@`. */
+/** Split `name@version` at its first `@` past the first character: past the scope's own, and before any in a URL. */
 function splitSpec(spec: string): [string, string] | null {
-  const at = spec.lastIndexOf("@");
+  const at = spec.indexOf("@", 1);
   return at > 0 ? [spec.slice(0, at), spec.slice(at + 1)] : null;
 }
 
-const isRegistryVersion = (v: string) => /^\d+\.\d+\.\d+/.test(v);
+const isRegistryVersion = (v: string) => /^\d+\.\d+\.\d+[-+.\w]*$/.test(v);
 
-/** Every registry package a lockfile resolves, with its versions. */
-export function resolved(path: string, text: string): Map<string, Set<string>> {
-  const found = new Map<string, Set<string>>();
-  const add = (name: string, version: string) => {
-    if (!isRegistryVersion(version)) return;
-    found.set(name, (found.get(name) ?? new Set()).add(version));
+/** What a lockfile resolves: versions from the public registry, and whatever comes from elsewhere. */
+export type Resolved = { registry: Map<string, Set<string>>; elsewhere: Set<string> };
+
+/** Throws on a format it cannot read: an unread lockfile must never look like an unchanged one. */
+export function resolved(path: string, text: string): Resolved {
+  const registry = new Map<string, Set<string>>();
+  const elsewhere = new Set<string>();
+  const add = (name: string, version: string, source: string | undefined) => {
+    if (/^(workspace|link|file|root):/.test(version)) return;
+    if (source || !isRegistryVersion(version)) elsewhere.add(`${name}@${version}${source ? ` from ${source}` : ""}`);
+    else registry.set(name, (registry.get(name) ?? new Set()).add(version));
   };
+  const foreign = (url: unknown) => (typeof url === "string" && url !== "" && !url.startsWith(PUBLIC) ? url : undefined);
+
   if (path.endsWith("bun.lock")) {
     const lock = Bun.JSONC.parse(text) as { packages?: Record<string, [string, ...unknown[]]> };
-    for (const [spec] of Object.values(lock.packages ?? {})) {
+    if (!lock.packages) throw new Error(`${path}: no "packages" section`);
+    for (const [spec, source] of Object.values(lock.packages)) {
+      // The second item is the registry's URL, empty for the default one.
       const parts = splitSpec(spec);
-      if (parts) add(...parts);
+      if (parts) add(...parts, foreign(source));
     }
-  } else if (path.endsWith("package-lock.json")) {
-    const lock = JSON.parse(text) as { packages?: Record<string, { name?: string; version?: string; link?: boolean }> };
+  } else if (path.endsWith(".json")) {
+    const lock = JSON.parse(text) as { packages?: Record<string, NpmEntry> };
     if (!lock.packages) throw new Error(`${path}: lockfileVersion 1 is not supported`);
     for (const [key, entry] of Object.entries(lock.packages)) {
       const name = entry.name ?? key.split("node_modules/").at(-1);
-      if (key.includes("node_modules/") && name && entry.version && !entry.link) add(name, entry.version);
+      if (key.includes("node_modules/") && name && entry.version && !entry.link) add(name, entry.version, foreign(entry.resolved));
     }
   } else {
-    const packages = /^packages:\n([\s\S]*?)(?=^\S|(?![\s\S]))/m.exec(text)?.[1] ?? "";
-    for (const m of packages.matchAll(/^ {2}'?\/?((?:@[^/\s]+\/)?[^@\s']+)@([^:('\s]+)[^:\n]*:/gm)) add(m[1]!, m[2]!);
+    const lock = Bun.YAML.parse(text) as { lockfileVersion?: unknown; packages?: Record<string, { resolution?: PnpmResolution }> };
+    if (!(Number.parseFloat(String(lock?.lockfileVersion)) >= 6)) {
+      throw new Error(`${path}: lockfileVersion ${lock?.lockfileVersion} is not supported, 6 and later are`);
+    }
+    for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+      const parts = splitSpec(key.replace(/^\//, "").replace(/\(.*$/, ""));
+      if (!parts) throw new Error(`${path}: cannot read the package "${key}"`);
+      add(...parts, foreign(entry.resolution?.tarball ?? entry.resolution?.repo));
+    }
   }
-  return found;
+  return { registry, elsewhere };
 }
 
 const newest = (versions: string[]) => versions.sort(Bun.semver.order).at(-1) ?? null;
@@ -157,21 +178,26 @@ function die(message: string): never {
   process.exit(1);
 }
 
-export function fromRange(repo: string, range: string): Move[] {
+export function fromRange(repo: string, range: string): { list: Move[]; unexamined: string[] } {
   const [tip, head] = range.split("..");
   if (!tip || !head) die(`--range takes <base>..<head>, not "${range}"`);
   // A branch behind its base would otherwise seem to downgrade whatever the base has since moved.
   const base = git(repo, "merge-base", tip, head)?.trim() ?? die(`no merge base of ${tip} and ${head} in ${repo}`);
   const changed = git(repo, "diff", "--name-only", base, head) ?? die(`git diff ${base} ${head} failed in ${repo}`);
-  const locks = changed.split("\n").filter((p) => LOCKFILES.test(p));
-  if (locks.length === 0) die("no bun.lock, package-lock.json or pnpm-lock.yaml changed in the range: name the packages instead");
-  return locks.flatMap((path) => {
-    const read = (ref: string) => {
+  const paths = changed.split("\n");
+  const locks = paths.filter((p) => LOCKFILES.test(p));
+  const unexamined = paths.filter((p) => UNREAD_LOCKFILES.test(p)).map((p) => `every package in ${p}: format not supported`);
+  if (locks.length + unexamined.length === 0) die("no lockfile this script reads changed in the range: name the packages instead");
+  const list = locks.flatMap((path) => {
+    const read = (ref: string): Resolved => {
       const text = git(repo, "show", `${ref}:${path}`);
-      return text === null ? new Map<string, Set<string>>() : resolved(path, text);
+      return text === null ? { registry: new Map(), elsewhere: new Set() } : resolved(path, text);
     };
-    return moves(read(base), read(head));
+    const [before, after] = [read(base), read(head)];
+    unexamined.push(...[...after.elsewhere].filter((e) => !before.elsewhere.has(e)));
+    return moves(before.registry, after.registry);
   });
+  return { list, unexamined };
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -196,8 +222,13 @@ async function main(argv: string[]): Promise<number> {
     const [first, second] = versions.split("..");
     return second ? { name, from: first!, to: second } : { name, from: null, to: first! };
   });
-  if (opts.range) list.push(...fromRange(opts.repo!, opts.range));
-  if (list.length === 0) {
+  const unexamined: string[] = [];
+  if (opts.range) {
+    const found = fromRange(opts.repo!, opts.range);
+    list.push(...found.list);
+    unexamined.push(...found.unexamined);
+  }
+  if (list.length + unexamined.length === 0) {
     if (!opts.range) die("give --range <base>..<head>, or <pkg>@<old>..<new>");
     console.log("The lockfile diff adds or moves no registry package.");
     return 0;
@@ -219,9 +250,11 @@ async function main(argv: string[]): Promise<number> {
   for (const r of flagged) console.log(`\n${label(r.move)}\n${r.flags.map((f) => `  - ${f}`).join("\n")}`);
   if (failed.length > 0) console.log(`\nNOT LOOKED UP (private, or the lookup failed):`);
   for (const r of failed) console.log(`  ${label(r.move)}: ${r.failed}`);
+  if (unexamined.length > 0) console.log(`\nNOT EXAMINED (not from the public npm registry, check the source by hand):`);
+  for (const u of unexamined) console.log(`  ${u}`);
   const clean = results.filter((r) => r.flags.length === 0 && !r.failed);
   if (clean.length > 0) console.log(`\nNothing flagged: ${clean.map((r) => label(r.move)).join(", ")}`);
-  return failed.length > 0 ? 1 : flagged.length > 0 ? 10 : 0;
+  return failed.length + unexamined.length > 0 ? 1 : flagged.length > 0 ? 10 : 0;
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flags, fromRange, moves, resolved, type Packument } from "./update-trust.ts";
+import { flags, fromRange, moves, resolved, type Packument, type Resolved } from "./update-trust.ts";
 
-const asObject = (m: Map<string, Set<string>>) => Object.fromEntries([...m].map(([k, v]) => [k, [...v].sort()]));
+const asObject = (r: Resolved) => Object.fromEntries([...r.registry].map(([k, v]) => [k, [...v].sort()]));
 
 describe("resolved", () => {
   test("bun.lock: scoped, nested and trailing commas, without workspaces and git sources", () => {
@@ -54,7 +54,36 @@ snapshots:
 
   z@9.9.9: {}
 `;
-    expect(asObject(resolved("pnpm-lock.yaml", text))).toEqual({ "@s/a": ["1.2.3"], b: ["2.0.0"] });
+    for (const t of [text, text.replaceAll("\n", "\r\n")]) {
+      expect(asObject(resolved("pnpm-lock.yaml", t))).toEqual({ "@s/a": ["1.2.3"], b: ["2.0.0"] });
+    }
+  });
+
+  test("pnpm-lock.yaml: version 6 keys are read, version 5 is refused", () => {
+    const v6 = "lockfileVersion: '6.0'\npackages:\n  /@s/a@1.2.3(b@1.0.0):\n    resolution: {integrity: x}\n";
+    expect(asObject(resolved("pnpm-lock.yaml", v6))).toEqual({ "@s/a": ["1.2.3"] });
+    const v5 = "lockfileVersion: 5.4\npackages:\n  /lodash/4.17.21:\n    resolution: {integrity: x}\n";
+    expect(() => resolved("pnpm-lock.yaml", v5)).toThrow(/5.4 is not supported/);
+  });
+
+  test("a package from git, a tarball or another registry is set apart, never taken for the public one", () => {
+    const bun = `{"packages": {"g": ["g@github:o/r#abc", {}, "x"], "t": ["t@https://e.com/@x/t.tgz", {}, "x"], "p": ["@s/p@1.0.0", "https://npm.pkg.github.com/@s/p.tgz", {}, "x"], "w": ["w@workspace:w"]}}`;
+    expect([...resolved("bun.lock", bun).elsewhere]).toEqual([
+      "g@github:o/r#abc",
+      "t@https://e.com/@x/t.tgz",
+      "@s/p@1.0.0 from https://npm.pkg.github.com/@s/p.tgz",
+    ]);
+    const npm = JSON.stringify({
+      packages: {
+        "node_modules/g": { version: "1.0.0", resolved: "git+ssh://git@github.com/o/g.git#abc" },
+        "node_modules/a": { version: "1.0.0", resolved: "https://registry.npmjs.org/a/-/a-1.0.0.tgz" },
+      },
+    });
+    expect(asObject(resolved("package-lock.json", npm))).toEqual({ a: ["1.0.0"] });
+    expect([...resolved("package-lock.json", npm).elsewhere]).toEqual(["g@1.0.0 from git+ssh://git@github.com/o/g.git#abc"]);
+    const pnpm = "lockfileVersion: '9.0'\npackages:\n  g@https://codeload.github.com/o/g/tar.gz/abc:\n    resolution: {tarball: https://codeload.github.com/o/g/tar.gz/abc}\n    version: 1.0.0\n";
+    expect(resolved("pnpm-lock.yaml", pnpm).registry.size).toBe(0);
+    expect(resolved("pnpm-lock.yaml", pnpm).elsewhere.size).toBe(1);
   });
 });
 
@@ -88,7 +117,7 @@ test("a branch behind its base reports only its own moves", () => {
     await commit("2.0.0", "1.0.0");
     git("checkout", "-q", "main");
     await commit("1.0.0", "1.5.0");
-    expect(fromRange(dir, "main..bump")).toEqual([{ name: "a", from: "1.0.0", to: "2.0.0" }]);
+    expect(fromRange(dir, "main..bump")).toEqual({ list: [{ name: "a", from: "1.0.0", to: "2.0.0" }], unexamined: [] });
   })().finally(() => rmSync(dir, { recursive: true, force: true }));
 });
 
