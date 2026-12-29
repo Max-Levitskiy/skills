@@ -2,6 +2,12 @@
 
 What each ml-ship version changed.
 
+## 0.10.0
+
+- pr-gate proves a dependency update before calling it ready, whoever opened the PR. The new `update_risk` node sets a tier (low, medium, high) and writes down which proofs it requires; `update_proof` produces them: trust for transitive packages too, known upstream problems, a test of our own usage, a real run under our configuration and limits from the old version's state, post-merge work, the current base and neighbouring updates, and the way back. A missing required proof blocks "ready".
+- pr-gate decides with nobody to ask: a dependency update is ready, needs a named fix, or holds on the current version until a condition a command can check, and "not sure" is a hold. Every node that waits for a person has a `no-answer` edge. "Ready" is still not permission to merge; a standing permission counts when the base branch's docs or a config layer state it.
+- `scripts/update-trust.ts` checks every npm package a lockfile diff adds or moves: release age, publisher and maintainers, install scripts, license and advisories.
+
 ## 0.9.0
 
 - pr-gate reads a dependency bump's release notes against the repo's own usage. On a Renovate or Dependabot PR the new `bump_adoption` node maps how the code uses the package, reads every release in the range, and keeps the items that reach it: a deprecation it calls, a fix for something it works around, a feature that would replace code it owns or close a gap at a call it already makes. Each is decided as change now, ticket or nothing, a feature only after one real call site is rewritten and run on the new version, and the person confirms the plan before a ticket is filed or the branch is pushed.

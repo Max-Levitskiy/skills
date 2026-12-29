@@ -31,6 +31,26 @@ On a Renovate or Dependabot PR the gate also asks what the release means for you
 
 This part is a graph of its own, [`skills/pr-gate/references/bump_adoption/workflow.dot`](skills/pr-gate/references/bump_adoption/workflow.dot). SWL's draft has no node for calling a workflow, so `bump_adoption` is an ordinary activity node in the main graph and its action is that folder: a graph, its nodes' instructions beside it, and `complete` nodes whose ids are the outcomes the main graph routes on.
 
+### Is a dependency update safe
+
+A pull request that moves a version of something you depend on, opened by a bot or a person, goes through two more nodes after `verify`.
+
+[`update_risk`](skills/pr-gate/references/update_risk.md) sets a tier by what a wrong update breaks, and lists the proofs that tier requires before gathering any. **Low** is a tool nobody ships, and takes minutes. **Medium** ships in your code or builds it. **High** runs as a process others depend on or keeps state: a database, a sync server, an ingress, an operator.
+
+[`update_proof`](skills/pr-gate/references/update_proof.md) produces them:
+
+| Proof | What it shows |
+| --- | --- |
+| Trust | Release age, publisher, install scripts, license and advisories, for transitive packages too (`scripts/update-trust.ts` for npm) |
+| Known problems | Upstream issues that reach your usage, and whether a later release fixes them |
+| Our usage | A test that passed on the old version passes on the new one |
+| Real run | The new version starts from the old one's state, with your configuration, limits and production's object counts, beside a control run of the old version |
+| Post-merge work | Deploy and release workflows that pull request CI never runs |
+| Base and neighbours | It holds on the current base, and with the other updates about to land |
+| The way back | The old version starts on the state the new one wrote, or the recovery was rehearsed |
+
+A required proof that is missing blocks "ready". The verdict is then a named fix, or a hold on the current version until a condition a command can check. "Not sure" is a hold, and no path waits for a person who is not there. "Ready" is not permission to merge: that is your request, or a standing permission written in the base branch's docs or a config layer.
+
 ### How it relates to Spore
 
 `pr-gate` borrows Spore's notation, not its execution model. The agent is the runtime, so Spore never runs this graph, and `spore validate` needs a stub `settings.json` to check it. Three rules exist only in `SKILL.md`: a node's `label` is its instruction, where Spore treats labels as presentation; a node's detail lives in `references/<node>.md`, where Spore would need declared assets and a binding; and a node whose folder holds a `workflow.dot` is walked as a graph of its own, where SWL lists workflow calls as a profile it has not specified yet and Spore has a command start a child run. An agent reads prose, so this keeps the procedure in one short file. Running the graph under Spore would need real actions and bindings first.
@@ -61,6 +81,7 @@ The `context` layer applies this to every repo of one organisation, from `~/.age
 | `skills/pr-gate/references/<node>/workflow.dot` | The graph of a node that has one of its own, with its nodes' instructions beside it. `bump_adoption` is the one that ships |
 | `skills/pr-gate/references/gitlab.md` | The GitLab side: term mapping, what misleads in the facts, and the `glab` commands |
 | `skills/pr-gate/scripts/pr-facts.ts` | The read-only fact pass, with `--wait` to watch CI to a settled result |
+| `skills/pr-gate/scripts/update-trust.ts` | Read-only: what changed about the publishers and contents of every npm package a lockfile diff moves |
 
 ## License
 
