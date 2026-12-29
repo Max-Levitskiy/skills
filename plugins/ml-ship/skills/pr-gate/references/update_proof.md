@@ -39,7 +39,7 @@ For each row of the usage map, name the test that runs it against the real depen
 
 ## Real run
 
-Start the dependency as production starts it, and upgrade it from the state the old version left. Use what the repo has: compose, a preview, fixtures, a rendered chart in a throwaway cluster. Throwaway data only, never a shared environment.
+Start the dependency as production starts it, and upgrade it from the state the old version left. Use what the repo has: compose, a preview, fixtures, a rendered chart in a throwaway cluster. Throwaway data only, and nothing runs in a shared environment.
 
 1. **Render the configuration** from the PR's head and copy it: the image, every variable, the flags, the memory and CPU limits, the probes, how logs leave the process.
 2. **Give it state of production's shape.** Apply the consumer's real migrations or manifests, and match the counts that set its work: tables, indexes, streams, routes, resources. Generated rows are fine, a toy schema is not. State carries history, so let the old version live through changes, such as later migrations, before you upgrade it.
@@ -49,6 +49,8 @@ Start the dependency as production starts it, and upgrade it from the state the 
 6. **Measure both versions**: ready or not, restarts, exit codes, peak memory against the limit, errors in the log. Watch until its start-up work is done and memory is flat.
 
 **Defaults taken from the machine.** Worker counts, heap and pool sizes are often computed from the host's CPUs and memory, and your host is not production's. Read what each version resolved, work out what a production node gives, and run with that. A value that differs between old and new is a finding.
+
+**Facts only the live system has**, such as what a store already holds, which node a process runs on or a peak it reached: read them with a read-only query, if you were given that access. Without it, run each case the fact could take. When every case holds, the fact no longer matters. When one fails, the proof is `missing`, and the query is the hold's condition.
 
 **What the rig did not copy.** List each difference from production. One that a change in the range reaches makes this proof `missing` for that part. The rest are gaps for the report.
 
