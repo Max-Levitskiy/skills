@@ -6,6 +6,7 @@
 //   bun update-trust.ts <pkg>@<old>..<new> <pkg>@<new>...       # named, the second form is an addition
 //   options: --min-age-days <n> (default 3), --at <ISO time> (judge as of then, default now)
 //
+// Needs a Bun that has Bun.JSONC and Bun.YAML.
 // Exit 0: nothing flagged. 10: at least one flag. 1: something was not looked up, so the answer is incomplete.
 
 export type Move = { name: string; from: string | null; to: string };
@@ -143,7 +144,7 @@ export function flags(move: Move, doc: Packument, advisories: Advisory[], at: nu
     }
   }
   for (const a of advisories) {
-    if (a.withdrawn || Date.parse(a.published ?? "") > at) continue;
+    if (Date.parse(a.withdrawn ?? "") <= at || Date.parse(a.published ?? "") > at) continue;
     out.push(`advisory ${a.id}: ${a.summary ?? "no summary"}`);
   }
   return out;
@@ -186,7 +187,9 @@ export function fromRange(repo: string, range: string): { list: Move[]; unexamin
   const changed = git(repo, "diff", "--name-only", base, head) ?? die(`git diff ${base} ${head} failed in ${repo}`);
   const paths = changed.split("\n");
   const locks = paths.filter((p) => LOCKFILES.test(p));
-  const unexamined = paths.filter((p) => UNREAD_LOCKFILES.test(p)).map((p) => `every package in ${p}: format not supported`);
+  const unexamined = paths
+    .filter((p) => UNREAD_LOCKFILES.test(p) && git(repo, "cat-file", "-e", `${head}:${p}`) !== null)
+    .map((p) => `every package in ${p}: format not supported`);
   if (locks.length + unexamined.length === 0) die("no lockfile this script reads changed in the range: name the packages instead");
   const list = locks.flatMap((path) => {
     const read = (ref: string): Resolved => {
@@ -201,6 +204,7 @@ export function fromRange(repo: string, range: string): { list: Move[]; unexamin
 }
 
 async function main(argv: string[]): Promise<number> {
+  if (!Bun.JSONC || !Bun.YAML) die(`needs a Bun with Bun.JSONC and Bun.YAML, and this is ${Bun.version}: run bun upgrade`);
   const opts: Record<string, string> = { repo: ".", "min-age-days": "3" };
   const specs: string[] = [];
   for (let i = 0; i < argv.length; i++) {

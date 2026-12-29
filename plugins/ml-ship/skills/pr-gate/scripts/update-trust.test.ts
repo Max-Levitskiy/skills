@@ -117,6 +117,15 @@ test("a branch behind its base reports only its own moves", () => {
     await commit("2.0.0", "1.0.0");
     git("checkout", "-q", "main");
     await commit("1.0.0", "1.5.0");
+    git("checkout", "-qb", "yarn");
+    await Bun.write(join(dir, "yarn.lock"), "x");
+    await commit("1.0.0", "1.6.0");
+    expect(fromRange(dir, "main..yarn").unexamined).toEqual(["every package in yarn.lock: format not supported"]);
+    git("rm", "-q", "yarn.lock");
+    git("checkout", "-qb", "from-yarn");
+    await commit("1.0.0", "1.7.0");
+    expect(fromRange(dir, "yarn..from-yarn").unexamined).toEqual([]);
+    git("checkout", "-q", "main");
     expect(fromRange(dir, "main..bump")).toEqual({ list: [{ name: "a", from: "1.0.0", to: "2.0.0" }], unexamined: [] });
   })().finally(() => rmSync(dir, { recursive: true, force: true }));
 });
@@ -159,10 +168,11 @@ describe("flags", () => {
         { id: "GHSA-now", published: "2026-01-01T00:00:00Z", summary: "bad" },
         { id: "GHSA-later", published: "2026-02-01T00:00:00Z" },
         { id: "GHSA-gone", published: "2026-01-01T00:00:00Z", withdrawn: "2026-01-02T00:00:00Z" },
+        { id: "GHSA-still", published: "2026-01-01T00:00:00Z", withdrawn: "2026-02-01T00:00:00Z", summary: "bad then" },
       ],
       at,
       3,
     );
-    expect(seen).toEqual(["advisory GHSA-now: bad"]);
+    expect(seen).toEqual(["advisory GHSA-now: bad", "advisory GHSA-still: bad then"]);
   });
 });

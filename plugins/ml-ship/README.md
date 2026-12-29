@@ -70,7 +70,7 @@ The `context` layer applies this to every repo of one organisation, from `~/.age
 
 ### Requirements
 
-`git`, `bun`, `ml-agent-config`, and the CLI of your forge, authenticated: `gh` for GitHub, `glab` for GitLab.
+`git`, `bun` (current enough to have `Bun.YAML` and `Bun.JSONC`, which `update-trust.ts` checks), `ml-agent-config`, and the CLI of your forge, authenticated: `gh` for GitHub, `glab` for GitLab.
 
 ### Files
 
