@@ -8,6 +8,7 @@ gh pr view <PR> --json state,mergedAt,mergeCommit --jq '"state=\(.state) sha=\(.
 ```
 
 - **Pin to the SHA you validated**, captured before validating. A refusal because the PR moved is `moved`.
+- **A dependency update is pinned to its base too.** Fetch the base again just before merging. If it gained a commit that touches the updated dependency, its config, its lockfile or its call sites since `update_proof`, that is `moved`.
 - **Method** comes from the facts: if several are allowed, follow the base's recent history.
 - **Trailers.** A squash body of `COMMIT_MESSAGES` replaces the body with commit subjects and eats `Release:`, `Skip-Release:`, `Co-authored-by:` and `Fixes #`. With `COMMIT_OR_PR_TITLE`, a multi-commit PR lands under the PR title. Read the PR body for trailers and pass them with `--body`.
 - **`--auto`** when only CI is left. It needs `allow_auto_merge` and a required check: with none, it merges at once. Report it as enabled, not merged, and name what it waits on.

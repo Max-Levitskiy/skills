@@ -38,5 +38,7 @@ A local failure after build-then-test may be your own mess, such as a runner col
 ## Done when
 
 - **Each changed package has its trace:** the command CI really ran on it, followed from the workflow through the root script and its filters to the package's own script. Name what no check ran, such as a type-check or tests. A PR comment saying what CI covers is a claim, whoever posted it.
-- **A dependency bump has a run behind it:** the call sites' pattern went through the type-checker against the new version, in your repo gates or the scratch project. Reading `.d.ts` files gives you a hypothesis. If you cannot run it, the verdict says the types are unproven.
+- **A dependency bump has a run behind it:** the call sites' pattern went through the type-checker against the new version, in your repo gates or the scratch project. Reading `.d.ts` files gives you a hypothesis. If you cannot run it, the types go to `update_proof` as a missing proof.
 - **A major has its table:** every listed breaking change maps to a call site or "not used", and every new peer is declared at its floor.
+
+The outcome is `dependency-update` when the diff moves a version of anything we do not build ourselves, whoever opened the PR: a package, a lockfile entry, an image, a chart, a runtime, a toolchain, a CI action, a provider, a hosted API version. Otherwise it is `ok`.

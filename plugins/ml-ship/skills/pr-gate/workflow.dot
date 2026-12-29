@@ -8,6 +8,7 @@ digraph "pr-gate" {
   facts          [label="Run the facts script on the PR the person named, else the current branch's, else the only open one. Read the conversation on the PR, by people and agents, and the repo's convention docs."];
   choose_pr      [kind="await-signal", label="No PR named, none on this branch and several open: list the open PRs, and only those, and ask which one."];
   no_pr          [kind="fail", label="The repo has no open PRs. Say so."];
+  unchosen       [kind="fail", label="Several PRs are open, none was named and nobody is there to choose. List them and judge none."];
 
   bot_bump       [label="A dependency bot opened this PR. Read the bot's own report on it: did it write every file the bump needs, and has the update group it belongs to arrived whole?"];
   allow_regen    [kind="await-signal", label="Writing the files the bot could not is an authored change. Yes if the person asked to merge or fix it; otherwise ask."];
@@ -20,6 +21,8 @@ digraph "pr-gate" {
 
   watch_ci       [label="Start the CI watcher its instructions give (by default this skill's pr-facts.ts --wait) in the background on the head SHA. Stop any watcher already running, your own included: only this one counts. Skip it when the facts show the head's checks settled, or the repo is shown to have no CI. Do not wait for it."];
   verify         [label="Work out what the change really does and who it breaks. Check every claim against the artifact. Run the repo's gates in a scratch worktree."];
+  update_risk    [label="The PR moves a version of something we depend on, whoever opened it. Set the update's risk tier, and write down which proofs that tier requires before gathering any."];
+  update_proof   [label="Produce each required proof on this head and base: trust, known problems, our usage, a real run, post-merge work, the base and its neighbours, the way back. A proof you could not produce is missing, and a missing one blocks the merge."];
   triage_reviews [label="Settle each review finding, from people or agents: fix it, push back with evidence, or ask the person with your recommendation. Push back on a person only if the person you work for agrees."];
   ask_finding    [kind="await-signal", label="Put each finding you could not settle to the person, with your recommendation."];
   ci_result      [label="Wait for the watcher, unless the person needs an answer now. Name the state CI settled in on the head SHA."];
@@ -28,7 +31,7 @@ digraph "pr-gate" {
   allow_push     [kind="await-signal", label="Pushing to the PR branch. Yes on the person's own PR, or if they said to fix it; otherwise ask."];
   fix            [label="Fix the cause on the PR branch, all fixes in one push. Run the repo's gates first."];
 
-  judge          [label="Decide whether the PR is ready on the head SHA. Decide whether the person asked for a merge, and whether its condition held."];
+  judge          [label="Decide whether the PR is ready on the head SHA. A dependency update is ready, needs a fix, or holds on the current version until a condition a command can check. Decide whether the person asked for a merge, and whether its condition held."];
   merge          [label="Merge pinned to the validated SHA, with the repo's method, keeping the trailers. Confirm it landed."];
   report         [label="Lead with the verdict, then the evidence, the review outcomes and every gap."];
   done           [kind="complete"];
@@ -39,12 +42,14 @@ digraph "pr-gate" {
   facts          -> no_pr          [on="no-open-prs"];
   facts          -> bot_bump       [on="dependency-bot"];
   choose_pr      -> facts          [on="chosen"];
+  choose_pr      -> unchosen       [on="no-answer"];
 
   bot_bump       -> bump_adoption  [on="ok"];
   bot_bump       -> allow_regen    [on="artifacts-failed"];
   bot_bump       -> report         [on="incomplete-group"];
   allow_regen    -> bot_artifacts  [on="approved"];
   allow_regen    -> bump_adoption  [on="declined"];
+  allow_regen    -> bump_adoption  [on="no-answer"];
   bot_artifacts  -> facts          [on="ok", label="the head moved, so everything is checked again"];
   bot_artifacts  -> report         [on="exhausted"];
   bump_adoption  -> watch_ci       [on="unchanged"];
@@ -53,10 +58,14 @@ digraph "pr-gate" {
   conflict       -> allow_update;
   allow_update   -> update_branch  [on="approved"];
   allow_update   -> watch_ci       [on="declined"];
+  allow_update   -> watch_ci       [on="no-answer"];
   update_branch  -> facts;
 
   watch_ci       -> verify;
-  verify         -> triage_reviews;
+  verify         -> triage_reviews [on="ok"];
+  verify         -> update_risk    [on="dependency-update"];
+  update_risk    -> update_proof;
+  update_proof   -> triage_reviews;
   triage_reviews -> ci_result      [on="ok"];
   triage_reviews -> allow_push     [on="fixes"];
   triage_reviews -> ask_finding    [on="questions"];
@@ -73,6 +82,7 @@ digraph "pr-gate" {
 
   allow_push     -> fix            [on="approved"];
   allow_push     -> judge          [on="declined"];
+  allow_push     -> judge          [on="no-answer"];
   fix            -> facts          [on="ok", label="the head moved, so everything is checked again"];
   fix            -> report         [on="exhausted"];
 
