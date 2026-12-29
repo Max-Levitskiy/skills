@@ -82,6 +82,8 @@ snapshots:
     expect(asObject(resolved("package-lock.json", npm))).toEqual({ a: ["1.0.0"] });
     expect([...resolved("package-lock.json", npm).elsewhere]).toEqual(["g@1.0.0 from git+ssh://git@github.com/o/g.git#abc"]);
     const pnpm = "lockfileVersion: '9.0'\npackages:\n  g@https://codeload.github.com/o/g/tar.gz/abc:\n    resolution: {tarball: https://codeload.github.com/o/g/tar.gz/abc}\n    version: 1.0.0\n";
+    const file = "lockfileVersion: '9.0'\npackages:\n  local@file:release.tgz:\n    resolution: {tarball: file:release.tgz}\n";
+    expect([...resolved("pnpm-lock.yaml", file).elsewhere]).toEqual(["local@file:release.tgz from file:release.tgz"]);
     expect(resolved("pnpm-lock.yaml", pnpm).registry.size).toBe(0);
     expect(resolved("pnpm-lock.yaml", pnpm).elsewhere.size).toBe(1);
   });

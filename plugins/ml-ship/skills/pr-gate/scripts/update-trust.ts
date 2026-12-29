@@ -45,7 +45,7 @@ export function resolved(path: string, text: string): Resolved {
   const registry = new Map<string, Set<string>>();
   const elsewhere = new Set<string>();
   const add = (name: string, version: string, source: string | undefined) => {
-    if (/^(workspace|link|file|root):/.test(version)) return;
+    if (/^(workspace|link|root):/.test(version)) return;
     if (source || !isRegistryVersion(version)) elsewhere.add(`${name}@${version}${source ? ` from ${source}` : ""}`);
     else registry.set(name, (registry.get(name) ?? new Set()).add(version));
   };
