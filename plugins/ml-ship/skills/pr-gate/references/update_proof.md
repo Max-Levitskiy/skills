@@ -7,6 +7,8 @@ Produce every proof `update_risk` listed, and give each a row in a ledger: the p
 - `not applicable`: a fact from the artifact rules it out. State the fact.
 - `missing`: you could not produce it. Name what stopped you, the failure it would have caught, and the command that would settle it.
 
+A row has one state. When part of a proof is missing and a change in the range reaches that part, the row is `missing`, however strong the rest is.
+
 Source you read, release notes, the PR's description, a green check that never ran the dependency and an upgrade that worked for somebody else explain a result. None of them is `shown`. For a check that only reads (trust, known problems), the query and its output are the evidence.
 
 On a return here after a push, repeat the proofs the push could have changed, and the one that failed.
@@ -26,7 +28,8 @@ A flag is a question. Answer it from the artifact: read a new install script, ch
 
 ## Known problems
 
-- **Issues**: upstream's, opened since the first release in the range, open or closed. Search for the new version, and for the symbols, options and error texts in the usage map. Each one that names either gets a line: it reaches us or why not, and the release that fixes it.
+- **Issues**: upstream's, opened since the first release in the range, open or closed. Search for the new version, and for the symbols, options and error texts in the usage map. Each one that names either gets a line: it reaches us or why not, and the release that fixes it. Closed is not fixed: find the fix and check that the version we land on contains it.
+- **An issue that reaches us and is not fixed in that version makes this proof `failed`**, however rare it is said to be. Two things clear it: the version we run today has it too, so the update changes nothing, or you ran the issue's own trigger on our configuration, more times than its reported rate needs, and it did not happen.
 - **Later releases**: read the notes of every release after the one we land on. If one fixes something the range introduced and it reaches us, that later version is the fix.
 
 ```bash

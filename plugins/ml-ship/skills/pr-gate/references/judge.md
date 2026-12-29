@@ -20,7 +20,9 @@ It gets one of two verdicts, and neither waits for a person:
 - **Fix**: the cause is known and a change to this PR removes it, such as a setting, a later version or a call site. Name the change. If pushing was declined or nobody could allow it, the current version stays until that change is on the branch.
 - **Hold on `<current version>` until `<condition>`**: everything else, "not sure" included. The condition is one a later run can check with a command, and the report gives the command: a release at or above a version, an upstream issue closed, a date the release age is reached, a named proof passing. "Until someone reviews it" is not a condition.
 
-A hold stands on one of three reasons, and names it: a failure you saw, a known problem that reaches a row of the usage map, or a missing proof together with the failure it would have caught. Unease about the size of the version jump is not one. When the bot's auto-merge is on, a hold does not stop it: put that beside the verdict, with the setting that would. When the version you hold on has an advisory that reaches us, say so and look for a patched release nearer to it.
+A hold stands on one of three reasons, and names it: a failure you saw, a known problem that reaches a row of the usage map, or a missing proof together with the failure it would have caught. Unease about the size of the version jump is not one. When the bot's auto-merge is on, a hold does not stop it: put that beside the verdict, with the setting that would. **When the current version is already failing**, the bar stays where it is: "no worse than now" is not a proof. There is no working version to hold on, so an unproven update gets **fix**, and the change is the return to the last version that worked.
+
+When the version you hold on has an advisory that reaches us, say so and look for a patched release nearer to it.
 
 ## Merge or verdict
 
