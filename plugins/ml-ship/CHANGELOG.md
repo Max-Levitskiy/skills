@@ -2,6 +2,21 @@
 
 What each ml-ship version changed.
 
+## 0.11.0
+
+From the first real run of the dependency-update gate.
+
+- When someone else moves the PR's head during the walk, `verify` and `judge` end with `moved` and the facts are read again. A moving action or image tag is resolved again before the merge.
+- A release under the age floor gets a fix when an older one above the current version passes, and a hold with a date otherwise. The ledger is about the version the PR will lock.
+- A hold and a fixable problem on one bot PR is a hold: nothing is pushed that would stop the bot from delivering the version the hold waits for.
+- A package the repo publishes is type-checked by a consumer that stays on the old major of the updated dependency.
+- Known problems checks that the upstream has an issue tracker before it believes an empty search, and says how to screen hundreds of issues or dozens of releases without sampling.
+- A check that passed only on a retry is classified like a red one, and a green check counts only for the base it ran on.
+- A dependency that is declared and never used is recognised, and its removal drafted as a ticket.
+- A run told to judge only answers `declined` wherever the gate asks leave to write.
+- For a CI action, the bundle it runs is checked against its source. `update-trust.ts --range` takes three dots as well as two.
+- **Upgrading with your own graph:** add `verify -> facts` and `judge -> facts` on `moved`, or the walk stops there when the head moves.
+
 ## 0.10.0
 
 - pr-gate proves a dependency update before calling it ready, whoever opened the PR. The new `update_risk` node sets a tier (low, medium, high) and writes down which proofs it requires; `update_proof` produces them: trust for transitive packages too, known upstream problems, a test of our own usage, a real run under our configuration and limits from the old version's state, post-merge work, the current base and neighbouring updates, and the way back. A missing required proof blocks "ready".

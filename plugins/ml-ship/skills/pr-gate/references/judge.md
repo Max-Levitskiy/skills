@@ -2,6 +2,8 @@
 
 A declined push can bring you here before `ci_result` ran. Take the watcher's result first.
 
+Read the PR's head again. If it is not the SHA your evidence is on, the outcome is `moved`.
+
 On a PR already merged or closed, readiness is moot: answer the question asked and take `verdict`.
 
 **Ready** means all of these, on the current head SHA:
@@ -17,8 +19,10 @@ On a PR already merged or closed, readiness is moot: answer the question asked a
 
 It gets one of two verdicts, and neither waits for a person:
 
-- **Fix**: the cause is known and a change to this PR removes it, such as a setting, a later version or a call site. Name the change. If pushing was declined or nobody could allow it, the current version stays until that change is on the branch.
+- **Fix**: the cause is known and a change to this PR removes it, such as a setting, a later version or a call site. Name the change. If pushing was declined or nobody could allow it, the current version stays until that change is on the branch, and the verdict stays **fix** however well it did in a scratch clone.
 - **Hold on `<current version>` until `<condition>`**: everything else, "not sure" included. The condition is one a later run can check with a command, and the report gives the command: a release at or above a version, an upstream issue closed, a date the release age is reached, a named proof passing. "Until someone reviews it" is not a condition.
+
+With both on one PR the verdict is the hold, and the fix is listed beside it: it lands on the base first, or with the version the hold waits for. If a commit on the branch already stopped the bot, say who has to bring that version.
 
 A hold stands on one of these reasons, and names it: a failure you saw, a known problem that reaches a row of the usage map, a missing proof together with the failure it would have caught, or a person's objection nobody answered, which holds until its thread is resolved or, for a comment without one, until its author or someone with write access replies after it. It also lists the proofs `not produced`: clearing the reason leads to those, not to a merge. Unease about the size of the version jump is not one. When the bot's auto-merge is on, a hold does not stop it: put that beside the verdict, with the setting that would. **When the current version is already failing**, the bar stays where it is: "no worse than now" is not a proof. The verdict is **fix**, by returning to the last version that worked, once The way back is shown for that version: it starts on the state the current one wrote. Not shown, it is a hold that leads with the outage.
 

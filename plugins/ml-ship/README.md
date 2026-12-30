@@ -23,7 +23,7 @@ A pull request is a proposal. This turns it into a verdict backed by evidence, a
 
 ### How it works
 
-The procedure is a graph, [`skills/pr-gate/workflow.dot`](skills/pr-gate/workflow.dot), written in [SWL-DOT](https://runspore.com/docs/swl#notation). The agent walks it node by node: read the facts, watch CI, verify the change, triage the reviews, classify a red check, fix, judge, merge if asked, report. Every push goes back to the facts, because a result on an old commit proves nothing about the new one. `SKILL.md` only says how to walk it, and each node's detail is in `references/<node>.md`.
+The procedure is a graph, [`skills/pr-gate/workflow.dot`](skills/pr-gate/workflow.dot), written in [SWL-DOT](https://runspore.com/docs/swl#notation). The agent walks it node by node: read the facts, watch CI, verify the change, triage the reviews, classify a red check, fix, judge, merge if asked, report. Every push, yours or a bot's, goes back to the facts, because a result on an old commit proves nothing about the new one. `SKILL.md` only says how to walk it, and each node's detail is in `references/<node>.md`.
 
 ### A dependency bump's release notes
 
@@ -45,7 +45,7 @@ A pull request that adds or moves something you depend on, opened by a bot or a 
 | Known problems | Upstream issues that reach your usage, and whether a later release fixes them |
 | Our usage | What the release reaches in your code: tests that passed on the old version pass on the new one, and the types check |
 | Real run | The new version starts from the old one's state, with your configuration, limits and production's object counts but throwaway credentials and endpoints, beside a control run of the old version |
-| Post-merge work | Deploy and release workflows that pull request CI never runs |
+| Post-merge work | Deploy and release workflows that pull request CI never runs, and that a published package still type-checks for a consumer on the old major |
 | Base and neighbours | It holds on the current base, and with the other updates about to land |
 | The way back | The old version starts on the state the new one wrote, or the recovery was rehearsed |
 

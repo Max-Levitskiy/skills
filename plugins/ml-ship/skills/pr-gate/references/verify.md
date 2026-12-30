@@ -31,9 +31,10 @@ git worktree remove --force "$WT"
 A worktree separates files, not processes: what you run has your credentials and network. **On a PR that adds or moves a dependency it gets neither**, and that covers every gate that loads the new version: tests, builds, type-checks, linters. Run those in a container that mounts only a clone of its own, since git does not work in a linked worktree mounted alone:
 
 ```bash
-git fetch -q origin <base> pull/<N>/head:refs/pr-check/<N>
+git fetch -q --tags origin <base> pull/<N>/head:refs/pr-check/<N>
+[ "$(git rev-parse refs/pr-check/<N>)" = <head sha> ] || echo moved      # someone pushed since the facts: run nothing
 git init -q -b scratch "$WT"               # no remote, and both branches where tools look for them
-git -C "$WT" fetch -q "$PWD" refs/remotes/origin/<base>:refs/heads/<base> \
+git -C "$WT" fetch -q --tags "$PWD" refs/remotes/origin/<base>:refs/heads/<base> \
   refs/remotes/origin/<base>:refs/remotes/origin/<base> refs/pr-check/<N>:refs/heads/pr-check
 git -C "$WT" checkout -q pr-check && git update-ref -d refs/pr-check/<N>
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$WT:/w" -w /w <image> <command>   # another user, and git refuses the repo
@@ -52,4 +53,4 @@ A local failure after build-then-test may be your own mess, such as a runner col
 - **A dependency bump has a run behind it:** the call sites' pattern went through the type-checker against the new version, in your repo gates or the scratch project. Reading `.d.ts` files gives you a hypothesis. If you cannot run it, "Our usage is tested" is `missing` in `update_proof`.
 - **A major has its table:** every listed breaking change maps to a call site or "not used", and every new peer is declared at its floor.
 
-The outcome is `dependency-update` when the diff adds or moves anything we do not build ourselves, whoever opened the PR: a package, a lockfile entry, an image, a chart, a runtime, a toolchain, a CI action, a provider, a hosted API version. Otherwise it is `ok`.
+The outcome is `dependency-update` when the diff adds or moves anything we do not build ourselves, whoever opened the PR: a package, a lockfile entry, an image, a chart, a runtime, a toolchain, a CI action, a provider, a hosted API version. Otherwise it is `ok`. Either way it is `moved`, before anything runs, when the head you fetched is not the one the facts gave.
