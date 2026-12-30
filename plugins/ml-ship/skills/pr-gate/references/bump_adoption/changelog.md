@@ -1,6 +1,6 @@
 # changelog
 
-Read every release in the range. A bump from 4.2.0 to 4.9.1 passes through seven minors, and a deprecation announced in 4.4 is not in 4.9.1's notes.
+Read every release in the range. A bump from 4.2.0 to 4.9.1 passes through seven minors, and a deprecation announced in 4.4 is not in 4.9.1's notes. Dozens of releases are still read whole: put all their notes in one file, drop the lines on docs, CI and contributors, and set every line left against the usage map. The item count is the count of those lines. Name any release you did not read: `verify`'s table is not done without it.
 
 Where the notes are, best first:
 

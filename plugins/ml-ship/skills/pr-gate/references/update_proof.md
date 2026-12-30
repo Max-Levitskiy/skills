@@ -8,13 +8,13 @@ Merge the current base into the head, in the clone `references/verify.md` sets u
 - `missing`: you could not produce it. Name what stopped you, the failure it would have caught, and the command that would settle it.
 - `not produced`: an earlier proof had already decided a hold.
 
-A row has one state. When part of a proof is missing and a change in the range reaches that part, the row is `missing`, however strong the rest is.
+A row has one state, and the ledger is about the version the PR will lock: a result on another version is not `shown`. One run may fill several rows when it did what each of them asks. When part of a proof is missing and a change in the range reaches that part, the row is `missing`, however strong the rest is.
 
 Source you read, release notes, the PR's description, a green check that never ran the dependency and an upgrade that worked for somebody else explain a result. None of them is `shown`. For a check that only reads (trust, known problems), the query and its output are the evidence.
 
 **Trust and Known problems only read, so finish both first.** When one of them decides a hold and you know no fix, or the PR conflicts and nobody allowed the update, stop there: the other rows are `not produced`. Nothing else ends the work early.
 
-On a return here after a push, repeat the proofs the push could have changed, and the one that failed.
+On a return here, compare this head, this base and what each moving tag resolves to with the ones you proved, since a bot may have moved the branch along with your push. Repeat every proof the difference could have changed, Trust whenever a lockfile or a resolved tag differs, and the one that failed.
 
 ## Trust
 
@@ -27,7 +27,7 @@ bun <this-skill-dir>/scripts/update-trust.ts <pkg>@<old>..<new>...              
 
 With `--range` it compares the locked artifact with the registry's. For packages you name, compare the lockfile's URL and integrity by hand with `npm view <pkg>@<new> dist`. It flags release age, a changed publisher or maintainer, install scripts, a changed license, new advisories and packages new to the tree. What it lists as not examined is `missing` until you check it by hand. When a lockfile does not say where a package comes from, its name is not sent: state the ones you know are public with `--public unscoped,@types,<name>`, after reading the registry settings of the repo and its CI.
 
-A flag is a question. Answer it from the artifact: read a new install script and the files it runs, check that a new publisher is the project's own CI or a known maintainer. The age floor is the repo's own (`minimumReleaseAge` or the like), else 3 days, and an urgent security fix that reaches us waives it. Too young is a hold with a date.
+A flag is a question. Answer it from the artifact: read a new install script and the files it runs, check that a new publisher is the project's own CI or a known maintainer. The age floor is the repo's own (`minimumReleaseAge` or the like), else 3 days, and an urgent security fix waives it when the hole reaches what this PR ships or deploys. If only another repo is exposed, the report says so. **Too young**: if a release between the base's version and this one is past the floor and passes Trust and Known problems, locking that one is the fix. If none is, hold until the date.
 
 Elsewhere, ask the same questions. Where a registry does not publish a fact, its replacement has to be shown:
 
@@ -36,13 +36,14 @@ Elsewhere, ask the same questions. Where a registry does not publish a fact, its
 | PyPI (`/pypi/<name>/<version>/json`) | upload time, yanked, license, advisories. Owners as of today only | Publisher: the file's provenance (`/integrity/<name>/<version>/<file>/provenance`), else its contents against the source at the tag. Install scripts: a wheel runs none, an sdist runs its build |
 | crates.io (`/api/v1/crates/<name>`) | publish time, `published_by` or `trustpub_data`, yanked, license, a `build.rs`. Owners as of today only | Advisories: OSV, ecosystem `crates.io`. Read a new or changed `build.rs` |
 | Image or chart | Docker Hub: push time and who pushed the tag. Others: little beyond the digest | Publisher: the same repository, and the signature, the provenance or the project's own release run that pushed it. Advisories: the project's own. Also which images, permissions, hooks and jobs the new one brings |
-| CI action | the commit | That the pinned commit is the tag's, in that repository |
+| CI action | the commit | That the pinned commit is the tag's, in that repository. That the bundle it runs (`dist/`) is what its source builds: rebuild it, or read the bundle's diff |
 
 ## Known problems
 
-- **Issues**: upstream's, opened since the first release in the range, open or closed. Search for the new version, and for the symbols, options and error texts in the usage map. Each one that names either gets a line: it reaches us or why not, and the release that fixes it. Closed is not fixed: find the fix and check that the version we land on contains it.
+- **Where they are filed**: the search returns 0 for a repo with issues turned off. When `gh api repos/<owner>/<repo> --jq .has_issues` is false, or the search without a term is empty, find the tracker its docs or the package's `bugs` field name. A tracker you cannot read makes this proof `missing`. If there is none at all, read the commits after the version we land on instead.
+- **Issues**: opened since the first release in the range, open or closed. Search for the new version, and for each symbol, option and error text in the usage map. Then list the titles of all issues opened since the release line we land on began (5.2.0 for 5.2.3), and open each that could be ours without naming a term: a crash, a hang, a leak, lost data, a security hole. Never sample: with too many hits, narrow the term, or split the dates into windows that together cover them all, and give each query with its count. Each one that names the version or a term gets a line: it reaches us or why not, and the release that fixes it. Closed is not fixed: find the fix and check that the version we land on contains it.
 - **An issue that reaches us and is not fixed in that version makes this proof `failed`**, however rare it is said to be. Two things clear it: the version we run today has it too, so the update changes nothing, or you ran the issue's own trigger on our configuration, more times than its reported rate needs, and it did not happen. An issue only that run can settle does not stop the work.
-- **Later releases**: read the notes of every release after the one we land on. If one fixes something the range introduced and it reaches us, that later version is the fix.
+- **Later releases**: read the notes of every release after the one we land on. If one fixes something the range introduced and it reaches us, that later version is the fix, once it is past the age floor. Until then it is a hold until that date.
 
 ```bash
 gh api -X GET --paginate search/issues -f per_page=100 -f q='repo:<owner>/<repo> is:issue created:>=<date> "<version or symbol>"' \
@@ -55,12 +56,14 @@ Take the rows of the usage map a change in the range reaches, and one smoke test
 
 **A CI job is evidence here**, so a suite that needs a database or its own containers is not run again, when all of this holds:
 
-- It is green on this exact head, and its log shows the test ran: not skipped, not replayed from a cache.
+- It is green on this exact head, and its log shows the test ran: not skipped, not replayed from a cache, not passed on a retry nobody explained.
 - You traced its command to a test that runs the new version against the row of the usage map you claim it for.
 - The PR changes neither the job nor the test.
 - The base branch's last run of the same job passed that test on the old version.
 
 It counts for the gates of "Base and neighbours" too when it ran on the current base. A green check you did not trace is still not evidence.
+
+When the map's one row is a declaration nobody uses, the test is that install, type-check, lint, build and tests also pass with the declaration removed.
 
 For a library with types, our call sites also type-check against the new version. Types nobody checked make this row `missing`.
 
@@ -88,6 +91,10 @@ A stateless component whose rendered output is byte-identical apart from its ver
 ## Post-merge work
 
 List what runs only after the merge and uses the updated thing: workflows on `push`, tags, `release`, `schedule` or `workflow_dispatch`, and whatever deploys from the base branch. For each, run its command as far as it goes without effect, on the new version: a build, a render diff, a plan, a dry run, a schema check of the manifests. Say which environments the merge reaches at once. Work you cannot rehearse is `missing` when a change in the range reaches it.
+
+**A package we publish** carries the update to its users. When its published types or peers mention the dependency and the update is a major (a minor under 0.x), pack it from the base and from the head. Type-check each in a scratch project that stays on the old major and passes the dependency's objects to our exports. If only the base's passes, this proof is `failed`, and the usual fix is a peer range that spans both majors. If this PR already declares the release breaking, in the form the repo's release tool reads, a consumer on the new major has to pass instead. If the base's does not pass either, the project is wrong and proves nothing.
+
+A rehearsal that installs without our lockfile pulls versions Trust never saw: give that install the age floor too (`npm install --before <date>`, `bun install --minimum-release-age <seconds>`).
 
 ## Base and neighbours
 

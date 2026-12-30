@@ -284,8 +284,9 @@ function die(message: string): never {
 }
 
 export function fromRange(repo: string, range: string, stated: string[] = []): { list: Move[]; unexamined: string[] } {
-  const [tip, head] = range.split("..");
-  if (!tip || !head) die(`--range takes <base>..<head>, not "${range}"`);
+  // Three dots mean the same here: the merge base is taken either way.
+  const [tip, head, extra] = range.split(/\.{2,3}/);
+  if (!tip || !head || extra !== undefined) die(`--range takes <base>..<head>, not "${range}"`);
   // A branch behind its base would otherwise seem to downgrade whatever the base has since moved.
   const base = git(repo, "merge-base", tip, head)?.trim() ?? die(`no merge base of ${tip} and ${head} in ${repo}`);
   // -z, or git quotes a path that is not ASCII and no pattern matches it.

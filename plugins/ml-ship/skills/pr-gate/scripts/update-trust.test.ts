@@ -143,6 +143,7 @@ describe("a range", () => {
     Bun.spawnSync(["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qam", "x", "--no-verify"]);
     const got = fromRange(dir, "root..bump");
     expect([got.list.map((m) => `${m.name} ${m.from} ${m.to}`), got.unexamined]).toEqual([["a 1.0.0 2.0.0"], []]);
+    expect(fromRange(dir, "root...bump")).toEqual(got);
   });
 
   test("a lockfile under a path that is not ASCII is read", async () => {

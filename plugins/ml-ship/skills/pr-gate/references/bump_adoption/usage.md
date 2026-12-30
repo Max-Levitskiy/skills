@@ -19,3 +19,4 @@ Each workaround gets a row too, with the upstream issue it cites when it cites o
 
 - `ok`: the map has at least one row.
 - `unused`: no manifest of ours declares the package and nothing imports or configures it. It arrived as someone else's dependency, so there is nothing of ours to compare. Name it in one line.
+  Also when a manifest declares it and nothing uses it: no import, no config or script that loads it by name or runs a command it installs, no ambient types (`@types/*`), no package that needs it as a peer. The declaration is then the map's one row. Its removal goes in the report as a drafted ticket, not on this PR, which was asked to move a version.

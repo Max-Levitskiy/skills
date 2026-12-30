@@ -28,7 +28,7 @@ digraph "pr-gate" {
   ci_result      [label="Wait for the watcher, unless the person needs an answer now. Name the state CI settled in on the head SHA."];
   classify_red   [label="Read the failing logs. Compare the same check on the base branch. Decide whose failure it is."];
 
-  allow_push     [kind="await-signal", label="Pushing to the PR branch. Yes on the person's own PR, or if they said to fix it; otherwise ask."];
+  allow_push     [kind="await-signal", label="Pushing to the PR branch. Declined while a dependency bot's untouched branch is on a hold that waits for a newer version and this push would not clear: a commit stops the bot from delivering that version. Otherwise yes on the person's own PR, or if they said to fix it; else ask."];
   fix            [label="Fix the cause on the PR branch, all fixes in one push. Run the repo's gates first."];
 
   judge          [label="Decide whether the PR is ready on the head SHA. A dependency update is ready, needs a fix, or holds on the current version until a condition a command can check. Decide whether the person asked for a merge, and whether its condition held."];
@@ -64,6 +64,7 @@ digraph "pr-gate" {
   watch_ci       -> verify;
   verify         -> triage_reviews [on="ok"];
   verify         -> update_risk    [on="dependency-update"];
+  verify         -> facts          [on="moved", label="someone else moved the head"];
   update_risk    -> update_proof;
   update_proof   -> triage_reviews;
   triage_reviews -> ci_result      [on="ok"];
@@ -89,6 +90,7 @@ digraph "pr-gate" {
   judge          -> merge          [on="merge"];
   judge          -> report         [on="verdict"];
   judge          -> ci_result      [on="wait"];
+  judge          -> facts          [on="moved", label="someone else moved the head"];
   merge          -> report         [on="ok"];
   merge          -> facts          [on="moved"];
   merge          -> report         [on="refused"];

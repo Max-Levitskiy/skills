@@ -18,4 +18,4 @@ Report the settled state and its SHA. For each failing check: name and link, the
 lines verbatim (30 at most), its result on the base branch. Say plainly what you could not find.
 ```
 
-With no subagent tool, run the same `--wait` command in the background.
+With no subagent tool, or none allowed, run the same `--wait` command in the background.
