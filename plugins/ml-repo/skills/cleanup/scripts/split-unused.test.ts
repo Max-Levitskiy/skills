@@ -15,7 +15,9 @@ describe("classify", () => {
     ["an alias is judged by its local name", "const a = 1; f(a);\nexport { a as b };", "b", "local"],
     ["a re-export", "export { a, b } from './x';", "b", "reexport"],
     ["an import passed on", "import { a } from './x';\nexport { a };", "a", "reexport"],
+    ["an import passed on and used once", "import { a } from './x';\nexport { a };\nf(a);", "a", "local"],
     ["a type in a list", "type T = 1;\nexport { type T };", "T", "dead"],
+    ["a name the file does not have", "export const b = 1;", "a", "manual"],
     ["a default export", "export default function f() {}", "default", "manual"],
   ];
   for (const [what, source, name, group] of cases) {

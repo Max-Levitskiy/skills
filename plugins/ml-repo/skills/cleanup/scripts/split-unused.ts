@@ -68,18 +68,24 @@ export function classify(source: string, name: string): Group {
     }
     return " ";
   });
-  code = code.replace(/\bimport\s[^;'"]*?\bfrom\b/g, " ");
   if (fromElsewhere) return "reexport";
   const word = new RegExp(`(?<![\\w$])${local.replace(/\$/g, "\\$&")}(?![\\w$])`, "g");
-  const uses = code.match(word)?.length ?? 0;
-  return uses === 0 ? "reexport" : uses === 1 ? "dead" : "local";
+  let imported = false;
+  code = code.replace(/\bimport\s[^;'"]*?\bfrom\b/g, (clause) => {
+    imported ||= clause.search(word) >= 0;
+    return " ";
+  });
+  const mentions = code.match(word)?.length ?? 0;
+  // The declaration is one mention, unless it is an import, which is already gone.
+  if (imported) return mentions === 0 ? "reexport" : "local";
+  return mentions === 0 ? "manual" : mentions === 1 ? "dead" : "local";
 }
 
 const TITLES: Record<Group, string> = {
   dead: "Unused even in their own file: delete the symbol",
   local: "Used in their own file: drop only the `export`",
   reexport: "Re-exported from another file: drop the re-export, judge the symbol where it is defined",
-  manual: "Default exports and unreadable files: check by hand",
+  manual: "Default exports, and names or files not found: check by hand",
 };
 
 export function render(found: Item[], root: string): string {

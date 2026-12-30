@@ -571,22 +571,24 @@ import assert from 'node:assert/strict';
 import { label } from '../src/labels.js';
 test('label falls back', () => assert.deepEqual([label('cart'), label('nope')], ['Cart', '?']));
 EOF
-python3 - <<'EOF'
-def sub(p, *pairs):
-    s = open(p).read()
-    for a, b in pairs:
-        assert a in s, (p, a)
-        s = s.replace(a, b)
-    open(p, "w").write(s)
-sub("package.json",
-    ('"start": "node', '"build:labels": "node scripts/build-labels.js",\n    "start": "npm run build:labels && node'),
-    ('"test": "node', '"test": "npm run build:labels && node'))
-sub("src/index.js",
-    ("\nconst plugins", "import { label } from './labels.js';\n\nconst plugins"),
-    ("cart.total()", "label('total'), cart.total()"))
-sub("src/legacy/oldApi.js",
-    ("// v1 REST", "import { centsToUnits } from '../utils/units.js';\n\n// v1 REST"),
-    ("o.total_cents / 100", "centsToUnits(o.total_cents)"))
+bun run - <<'EOF'
+async function sub(path: string, ...pairs: [string, string][]) {
+  let text = await Bun.file(path).text();
+  for (const [from, to] of pairs) {
+    if (!text.includes(from)) throw new Error(`${path}: no ${from}`);
+    text = text.replace(from, () => to);
+  }
+  await Bun.write(path, text);
+}
+await sub("package.json",
+  ['"start": "node', '"build:labels": "node scripts/build-labels.js",\n    "start": "npm run build:labels && node'],
+  ['"test": "node', '"test": "npm run build:labels && node']);
+await sub("src/index.js",
+  ["\nconst plugins", "import { label } from './labels.js';\n\nconst plugins"],
+  ["cart.total()", "label('total'), cart.total()"]);
+await sub("src/legacy/oldApi.js",
+  ["// v1 REST", "import { centsToUnits } from '../utils/units.js';\n\n// v1 REST"],
+  ["o.total_cents / 100", "centsToUnits(o.total_cents)"]);
 EOF
 echo 'src/generated/' >> .gitignore
 g add -A; commit "2025-07-02T10:00:00" "labels"
