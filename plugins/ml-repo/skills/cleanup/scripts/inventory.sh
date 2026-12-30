@@ -5,8 +5,9 @@
 #
 # Prints, as Markdown: tracked size per top-level directory with its last commit
 # and commit count, tracked directories that look generated, groups of identical
-# files copied across directories, CI workflows with triggers, task runners, and
-# infrastructure roots.
+# files copied across directories, open pull requests, CI workflows with triggers,
+# task runners, and infrastructure roots. The paths open pull requests touch go to
+# a file outside the repo, because there can be hundreds.
 # No pipefail: `head` closing a pipe (SIGPIPE) and `cat` on a tracked symlink to
 # a directory are expected, and a report must not stop at the first of them.
 set -eu
@@ -64,6 +65,38 @@ echo "Directories sharing the most identical files:"
 git ls-files -s | awk '{sha=$2; $1=$2=$3=""; sub(/^ +/,""); n=split($0,p,"/"); print sha "\t" ((n>1)?p[1]:".")}' \
   | sort -u | awk -F'\t' '{d[$1]=d[$1] " " $2; c[$1]++} END {for (s in c) if (c[s]>1) print d[s]}' \
   | sort | uniq -c | sort -rn | head -8 | sed 's/^/  /'
+echo
+
+echo "## Open pull requests"
+echo
+held=$(mktemp -d "${TMPDIR:-/tmp}/cleanup-open-prs.XXXXXX")
+if ! command -v gh >/dev/null 2>&1; then
+  echo "NOT LISTED: gh is not installed"
+elif ! gh pr list --state open --limit 1000 --json number,title --jq '.[] | "\(.number)\t\(.title)"' \
+    >"$held/prs.tsv" 2>"$held/err"; then
+  echo "NOT LISTED: $(head -1 "$held/err")"
+elif [ ! -s "$held/prs.tsv" ]; then
+  echo "none"
+else
+  # The files endpoint, not `gh pr diff`: GitHub refuses the diff of a large PR.
+  # A rename holds both of its paths.
+  cut -f1 "$held/prs.tsv" | xargs -P 8 -I{} sh -c \
+    'gh api --paginate "repos/{owner}/{repo}/pulls/$1/files?per_page=100" \
+       --jq ".[] | .filename, (.previous_filename // empty)" >"$2/$1.files" 2>/dev/null || touch "$2/$1.failed"' \
+    _ {} "$held" || true
+  while IFS="$(printf '\t')" read -r n title; do
+    if [ -e "$held/$n.failed" ]; then
+      echo "- #$n $title: FILES NOT READ"
+    else
+      echo "- #$n $title: $(wc -l <"$held/$n.files" | tr -d ' ') paths"
+      awk -v pr="#$n" '{print $0 "\t" pr}' "$held/$n.files" >>"$held/by-pr.tsv"
+    fi
+  done <"$held/prs.tsv"
+  touch "$held/by-pr.tsv"
+  cut -f1 "$held/by-pr.tsv" | sort -u >"$held/paths.txt"
+  echo
+  echo "$(wc -l <"$held/paths.txt" | tr -d ' ') paths held by open PRs: \`$held/paths.txt\` (which PR holds each: \`$held/by-pr.tsv\`)"
+fi
 echo
 
 echo "## CI workflows"
