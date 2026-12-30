@@ -28,9 +28,9 @@ git worktree add -q --detach "$WT" <head sha>
 git worktree remove --force "$WT"
 ```
 
-A worktree separates files, not processes: what you run has your credentials and network. **A new version of a dependency gets neither.** Install with scripts off, using a registry token if the install needs one. Then run in a container that mounts only the worktree, with no token in its environment and `--network none` unless the step needs a network. With no container runtime, use `env -i PATH="$PATH" HOME="$(mktemp -d)"` and say in the report that your files stayed readable.
+A worktree separates files, not processes: what you run has your credentials and network. **On a PR that adds or moves a dependency it gets neither**, and that covers every gate that loads the new version: tests, builds, type-checks, linters. Install with scripts off, using a registry token if the install needs one. Then run in a container that mounts only the worktree, with no token in its environment and `--network none` unless the step needs a network. Only with no container runtime, use `env -i PATH="$PATH" HOME="$(mktemp -d)"` and say in the report that your files stayed readable.
 
-- **You or a teammate with write access wrote it**, or a dependency bot did (the forge-verified identity in `references/facts.md`): run the gates. With a bump, install with scripts off.
+- **You or a teammate with write access wrote it**, or a dependency bot did (the forge-verified identity in `references/facts.md`): run the gates, in the container above when a dependency moved.
 - **Anyone else** (a fork, a first-time contributor), or any PR the script chose because none was named: read the diff, the tests it touches, its lifecycle scripts and hooks first. Install with scripts off. If it must execute to be judged, say what you would run and ask. With nobody to ask, leave it unrun: a gap for the report, and on a dependency update a `missing` proof.
 
 A local failure after build-then-test may be your own mess, such as a runner collecting `dist/`. Clean and re-run before reporting it.
