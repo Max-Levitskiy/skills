@@ -2,6 +2,19 @@
 
 What each ml-workflow version changed. Every change to the plugin raises the version and adds its section here with `bun scripts/plugin-version.ts bump` (AGENTS.md, Releasing a plugin). Versions up to 0.9.0 are in the git history of `.claude-plugin/plugin.json`.
 
+## 0.16.2
+
+- `claude-spore doctor` no longer suggests cargo: a copy of `spore` in a folder the person cannot write, `~/.cargo/bin` included, is updated with runspore's `install.sh` run as root into that folder, which needs no Rust toolchain
+- CI no longer builds runspore's main: it tests the oldest supported and the newest release, installed with runspore's installer
+
+## 0.16.1
+
+- `claude-spore doctor` names runspore's renamed cargo package, `runspore`, when the copy of `spore` to update was installed by cargo
+
+## 0.16.0
+
+- Run and manage Runspore workflows in Codex with a text menu and graph view.
+
 ## 0.15.0
 
 - Reads spore's JSON format runspore.cli/0.3 (Web-tree/runspore#308, skills#167): an unfinished run's age comes from a list row's updatedAtMs, and a watched Claude step's watch says its pane waits with {"waits": "<node> waits for you in its pane"}, the line spore 0.10.0 and later take.

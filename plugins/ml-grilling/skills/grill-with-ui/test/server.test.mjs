@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { closeSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { chmodSync, closeSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { connect, createServer } from "node:net";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -117,6 +118,25 @@ test("serve: /send rejects a mismatched Origin, allows same-origin and no-Origin
   assert.equal(readFileSync(join(session, "events.jsonl"), "utf8").trim().split("\n").length, 3, "only the three accepted sends landed");
 });
 
+test("theme: POST /theme persists globally, is injected into every grill's page, and is origin-guarded", async (t) => {
+  const a = await startServe(newSession(tmp("grill-t1-")).session); t.after(a.stop);
+  const b = await startServe(newSession(tmp("grill-t2-")).session); t.after(b.stop);
+  assert.notEqual(new URL(a.ready.url).port, new URL(b.ready.url).port, "two grills on two ports");
+
+  const themeOf = async (url) => (await (await fetch(url)).text()).match(/<html[^>]*data-theme="([^"]+)"/)[1];
+  assert.equal(await themeOf(a.ready.url), "system", "defaults to system");
+  const setTheme = (url, theme, origin) =>
+    fetch(url + "theme", { method: "POST", headers: { "content-type": "application/json", ...(origin ? { origin } : {}) }, body: JSON.stringify({ theme }) });
+
+  assert.equal((await setTheme(a.ready.url, "dark")).status, 200);
+  assert.equal(await themeOf(a.ready.url), "dark", "the grill that set it sees it");
+  assert.equal(await themeOf(b.ready.url), "dark", "a grill on another port sees it too, no localStorage");
+
+  assert.equal((await setTheme(a.ready.url, "chartreuse")).status, 400, "an unknown theme is rejected");
+  assert.equal((await setTheme(a.ready.url, "light", "https://evil.example")).status, 403, "a foreign origin is rejected");
+  assert.equal(await themeOf(b.ready.url), "dark", "rejected writes changed nothing");
+});
+
 test("wait: blocks for a seq newer than --after (default: current last), prints it, exits 0; exit 3 on timeout", async (t) => {
   const { session } = newSession(tmp("grill-w-"));
   const s = await startServe(session); t.after(s.stop);
@@ -171,11 +191,273 @@ test("serve: /visual serves the session's visual.html (no-store), 404 JSON when 
   assert.equal(await hit.text(), html);
 });
 
+// A raw request: fetch cannot set Host (it is a forbidden header), which is exactly what a
+// DNS-rebinding page controls, so these go through node:http.
+function raw(url, { method = "GET", path = "/", host, headers = {}, body } = {}) {
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = request({ hostname: u.hostname, port: u.port, method, path, setHost: host === undefined, headers: { ...(host === undefined ? {} : { host }), ...headers } }, (res) => {
+      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: b }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
+test("serve: every route answers only requests addressed to this server's own loopback name (DNS rebinding)", async (t) => {
+  const { session } = newSession(tmp("grill-h-"));
+  writeFileSync(join(session, "visual.html"), "<!doctype html><p>private plan</p>");
+  const s = await startServe(session); t.after(s.stop);
+  const port = Number(new URL(s.ready.url).port);
+  const themeNow = async () => (await raw(s.ready.url, { host: `127.0.0.1:${port}` })).body.match(/data-theme="([^"]+)"/)[1];
+  const themeBefore = await themeNow();
+  const send = JSON.stringify({ actions: [{ q: "q1", type: "defer" }] });
+  const routes = [
+    { method: "GET", path: "/" }, { method: "GET", path: "/state" }, { method: "GET", path: "/events" },
+    { method: "GET", path: "/visual?v=1" }, { method: "GET", path: "/nope" },
+    { method: "POST", path: "/send", body: send, headers: { "content-type": "application/json" } },
+    { method: "POST", path: "/theme", body: JSON.stringify({ theme: themeBefore === "light" ? "dark" : "light" }), headers: { "content-type": "application/json" } },
+  ];
+  for (const host of [`attacker.example:${port}`, "attacker.example", `127.0.0.1:${port + 1}`, `localhost:${port + 1}`, `127.0.0.1.attacker.example:${port}`, "127.0.0.1", ""]) {
+    for (const r of routes) {
+      const res = await raw(s.ready.url, { ...r, host });
+      assert.equal(res.status, 403, `${r.method} ${r.path} with Host ${JSON.stringify(host)} must be refused`);
+      assert.deepEqual(JSON.parse(res.body), { error: "unrecognized Host header" });
+      assert.doesNotMatch(res.body, /private plan|Fonts/);
+    }
+  }
+  assert.equal(readFileSync(join(session, "events.jsonl"), "utf8"), "", "no refused send landed");
+  assert.equal(s.out.lines.length, 1, "and none printed");
+  assert.equal(await themeNow(), themeBefore, "a refused /theme changed nothing");
+
+  for (const host of [`127.0.0.1:${port}`, `localhost:${port}`, `LOCALHOST:${port}`, `[::1]:${port}`]) {
+    assert.equal((await raw(s.ready.url, { path: "/state", host })).status, 200, `Host ${host} is this server`);
+  }
+  assert.equal((await raw(s.ready.url, { method: "POST", path: "/send", host: `localhost:${port}`, body: send, headers: { "content-type": "application/json" } })).status, 200);
+
+  // HTTP/1.0 lets a client leave Host out entirely; that is refused too.
+  const noHost = await new Promise((resolve, reject) => {
+    const sock = connect(port, "127.0.0.1", () => sock.end("GET /state HTTP/1.0\r\n\r\n"));
+    let b = ""; sock.setEncoding("utf8"); sock.on("data", (c) => { b += c; }); sock.on("end", () => resolve(b)); sock.on("error", reject);
+  });
+  assert.match(noHost, /^HTTP\/1\.[01] 403 /, "a request with no Host header is refused");
+});
+
+test("serve: /visual carries a sandbox CSP so it never runs with the grill's origin, even opened directly", async (t) => {
+  const { session } = newSession(tmp("grill-csp-"));
+  writeFileSync(join(session, "visual.html"), "<!doctype html><p>v</p>");
+  const s = await startServe(session); t.after(s.stop);
+  const hit = await fetch(s.ready.url + "visual?v=1");
+  assert.equal(hit.status, 200);
+  assert.equal(hit.headers.get("content-security-policy"), "sandbox allow-scripts");
+  const page = await fetch(s.ready.url);
+  assert.equal(page.headers.get("content-security-policy"), null, "the page itself is not sandboxed");
+});
+
+test("serve: a request body over 1 MB is refused with 413 and nothing lands; a large real send still works", async (t) => {
+  const { session } = newSession(tmp("grill-big-"));
+  const s = await startServe(session); t.after(s.stop);
+  const big = JSON.stringify({ actions: [{ q: "q1", type: "thread", text: "x".repeat(1024 * 1024) }] });
+
+  const declared = await raw(s.ready.url, { method: "POST", path: "/send", body: big, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(big) } });
+  assert.equal(declared.status, 413, "an oversize Content-Length is refused before the body is read");
+  assert.deepEqual(JSON.parse(declared.body), { error: "request body too large (limit 1 MB)" });
+
+  // Chunked: no Content-Length, so the cap has to hold while the body streams in.
+  const chunked = await new Promise((resolve, reject) => {
+    const u = new URL(s.ready.url);
+    const req = request({ hostname: u.hostname, port: u.port, method: "POST", path: "/send", headers: { "content-type": "application/json", "transfer-encoding": "chunked" } }, (res) => {
+      let b = ""; res.setEncoding("utf8"); res.on("data", (c) => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, body: b }));
+    });
+    req.on("error", () => {}); // the server may close the socket while the rest is still being written
+    req.on("close", () => setTimeout(() => reject(new Error("no response to a chunked oversize body")), 2000).unref());
+    const chunk = "x".repeat(64 * 1024);
+    let sent = 0;
+    const pump = () => { while (sent < 4 * 1024 * 1024) { sent += chunk.length; if (!req.write(chunk)) return req.once("drain", pump); } req.end(); };
+    req.write('{"actions":[{"q":"q1","type":"thread","text":"'); pump();
+  });
+  assert.equal(chunked.status, 413, "a streamed body is cut off at the cap");
+
+  const themeBig = await raw(s.ready.url, { method: "POST", path: "/theme", body: JSON.stringify({ theme: "dark", pad: "x".repeat(1024 * 1024) }), headers: { "content-type": "application/json" } });
+  assert.equal(themeBig.status, 413, "/theme has the same cap");
+
+  assert.equal(readFileSync(join(session, "events.jsonl"), "utf8"), "", "no oversize send landed");
+  const ok = await post(s.ready.url, { actions: [{ q: "q1", type: "thread", text: "é".repeat(200 * 1024) }] });
+  assert.equal(ok.status, 200, "a long (400 KB) multibyte thread message is well under the cap");
+  await s.out.nth(2);
+  const landed = JSON.parse(readFileSync(join(session, "events.jsonl"), "utf8"));
+  assert.equal(landed.actions[0].text, "é".repeat(200 * 1024), "multibyte text split across chunks survives intact");
+});
+
 test("url: prints the running server's url; fails fast when there is none", async (t) => {
   const { session } = newSession(tmp("grill-u-"));
   assert.throws(() => run(["url", "--session", session, "--timeout", "0.3"]));
   const s = await startServe(session); t.after(s.stop);
   assert.equal(run(["url", "--session", session]), s.ready.url);
+});
+
+// ---- serve --detach: the server daemonises itself, on every OS ----
+// spawnSync waits for every pipe it handed out to close, not just for the parent to exit, so a
+// detached server that kept the caller's stdout open would hang it: the wait-mode deadlock of
+// issue #33. The timeout turns that hang into a failure instead of a stuck test run.
+const detach = (session, extra = []) =>
+  spawnSync(process.execPath, [SERVER, "serve", "--session", session, "--detach", ...extra], { env, encoding: "utf8", timeout: 15000 });
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const killPid = async (pid) => {
+  if (!pid || !pidAlive(pid)) return;
+  try { process.kill(pid); } catch { return; }
+  for (let i = 0; i < 100 && pidAlive(pid); i++) await sleep(50);
+};
+// Kills whatever server.json names at the end of the test, so a failed assertion never leaves
+// a detached server running.
+const killSessionServer = (session) => async () => {
+  try { await killPid(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).pid); } catch { /* none started */ }
+};
+
+test("serve --detach: starts a background server, prints its ready line and exits 0 without holding the caller's pipes", async (t) => {
+  const { session } = newSession(tmp("grill-d-"));
+  t.after(killSessionServer(session));
+  const r = detach(session);
+  assert.equal(r.error, undefined, `serve --detach must return (spawnSync error: ${r.error && r.error.code})`);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines.length, 1, "one JSON line");
+  const ready = JSON.parse(lines[0]);
+  assert.equal(ready.type, "ready");
+  assert.match(ready.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.equal(ready.session, session);
+  assert.equal(ready.log, join(session, "serve.log"));
+  assert.ok(Number.isInteger(ready.pid) && ready.pid !== r.pid, "the server is a separate process");
+  assert.ok(pidAlive(ready.pid), "and it outlives the command that started it");
+  assert.equal(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).pid, ready.pid);
+  assert.equal(run(["url", "--session", session]), ready.url);
+  assert.equal((await fetch(ready.url + "state")).status, 200);
+
+  const sent = await (await post(ready.url, { actions: [{ q: "q1", type: "defer" }] })).json();
+  assert.deepEqual(sent, { ok: true, seq: 1 });
+  await sleep(100);
+  assert.match(readFileSync(join(session, "serve.log"), "utf8"), /"type":"send","seq":1/, "the server's output goes to serve.log");
+
+  const again = detach(session);
+  assert.equal(again.status, 0, again.stderr);
+  const second = JSON.parse(again.stdout.trim());
+  assert.deepEqual(second, { ...ready, already: true }, "a second --detach reports the running server instead of starting another");
+  assert.equal(JSON.parse(readFileSync(join(session, "server.json"), "utf8")).pid, ready.pid);
+
+  await killPid(ready.pid);
+  const third = detach(session);
+  assert.equal(third.status, 0, third.stderr);
+  const restarted = JSON.parse(third.stdout.trim());
+  assert.equal(restarted.url, ready.url, "a restart reuses the last port, so an open tab resumes");
+  assert.notEqual(restarted.pid, ready.pid);
+  assert.equal(restarted.already, undefined);
+});
+
+test("serve --detach: a server that cannot start exits non-zero with one line naming serve.log, and leaves nothing running", async (t) => {
+  const { session } = newSession(tmp("grill-df-"));
+  t.after(killSessionServer(session));
+  const blocker = createServer(); await new Promise((r) => blocker.listen(0, "127.0.0.1", r)); t.after(() => blocker.close());
+  const r = detach(session, ["--port", String(blocker.address().port)]);
+  assert.equal(r.error, undefined);
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /^grill: [^\n]*serve\.log[^\n]*\n$/, r.stderr);
+  assert.match(readFileSync(join(session, "serve.log"), "utf8"), /EADDRINUSE/);
+});
+
+test("serve --detach --open-command: the detached server opens the page once, after it listens; a reused server opens nothing", async (t) => {
+  if (process.platform === "win32") { t.skip("shebang probes do not execute on Windows"); return; }
+  const dir = tmp("grill-do-");
+  const seen = join(dir, "opened.txt");
+  const probe = join(dir, "probe.mjs");
+  writeFileSync(probe, `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(seen)}, process.argv[2] + "\\n");\n`);
+  chmodSync(probe, 0o755);
+  const { session } = newSession(dir);
+  t.after(killSessionServer(session));
+  const r = detach(session, ["--open-command", probe]);
+  assert.equal(r.status, 0, r.stderr);
+  const ready = JSON.parse(r.stdout.trim());
+  const opened = () => { try { return readFileSync(seen, "utf8").trim().split("\n"); } catch { return []; } };
+  for (let i = 0; i < 40 && !opened().length; i++) await sleep(100);
+  assert.equal(JSON.parse(detach(session, ["--open-command", probe]).stdout.trim()).already, true);
+  await sleep(500);
+  assert.deepEqual(opened(), [ready.url], "opened exactly once, with the live URL");
+  assert.match(readFileSync(join(session, "serve.log"), "utf8"), /grill: opened /, "the opener's note goes to serve.log, not the caller");
+});
+
+test("serve --detach composes with --lan and --host: the ready line carries the LAN URL, and a running server is found again", async (t) => {
+  const ip = Object.values(networkInterfaces()).flat().find((a) => a && a.family === "IPv4" && !a.internal);
+  if (!ip) { t.skip("no LAN IPv4 interface on this machine"); return; }
+  const { session } = newSession(tmp("grill-dl-"));
+  t.after(killSessionServer(session));
+  const r = detach(session, ["--lan"]);
+  assert.equal(r.status, 0, r.stderr);
+  const ready = JSON.parse(r.stdout.trim());
+  t.after(() => killPid(ready.pid));
+  assert.match(ready.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.match(ready.lanUrl || "", /^http:\/\/[\d.]+:\d+\/\?t=[0-9a-f]{32}$/, "the detached ready line carries the LAN URL");
+  assert.equal(ready.lanUrl, JSON.parse(readFileSync(join(session, "server.json"), "utf8")).lanUrl);
+  const lan = new URL(ready.lanUrl);
+  assert.equal((await fetch(`${lan.origin}/state${lan.search}`)).status, 200, "the LAN URL is served");
+  assert.equal((await fetch(`${lan.origin}/listener`)).status, 403, "LAN /listener without the token is refused");
+  assert.deepEqual(JSON.parse(detach(session, ["--lan"]).stdout.trim()), { ...ready, already: true });
+  await killPid(ready.pid);
+
+  // --host ADDR: the printed URL is the tokenized LAN address, and the liveness check must keep the token.
+  const { session: s2 } = newSession(tmp("grill-dh-"));
+  t.after(killSessionServer(s2));
+  const h = detach(s2, ["--host", ip.address]);
+  assert.equal(h.status, 0, h.stderr);
+  const hr = JSON.parse(h.stdout.trim());
+  t.after(() => killPid(hr.pid)); // a second server, if one was wrongly started, is the one server.json names
+  assert.match(hr.url, new RegExp(`^http://${ip.address.replace(/\./g, "\\.")}:\\d+/\\?t=[0-9a-f]{32}$`));
+  const again = JSON.parse(detach(s2, ["--host", ip.address]).stdout.trim());
+  assert.deepEqual(again, { ...hr, already: true }, "a second --detach finds the running --host server instead of starting another");
+});
+
+// ---- listener: can the page tell whether an agent is listening? ----
+const listener = async (url) => (await fetch(url + "listener")).json();
+const ago = (ms) => new Date(Date.now() - ms);
+// A fresh `new` or patch counts as a sign of life; push state.json's mtime into the past so
+// only the listener under test speaks.
+const quiet = (session) => utimesSync(join(session, "state.json"), ago(10 * 60_000), ago(10 * 60_000));
+
+test("listener: a serve nobody reads is not a listener; a running wait is; its heartbeat goes stale; a patch counts", async (t) => {
+  const { session } = newSession(tmp("grill-l-"));
+  t.after(killSessionServer(session));
+  quiet(session);
+  const ready = JSON.parse(detach(session).stdout.trim());
+  let l = await listener(ready.url);
+  assert.equal(l.listening, false, "a detached server's output goes to a file: nobody is listening");
+  assert.equal(l.session, session);
+
+  const w = spawn(process.execPath, [SERVER, "wait", "--session", session, "--timeout", "20"], { env, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => { if (w.exitCode === null) w.kill(); });
+  for (let i = 0; i < 60 && !(l = await listener(ready.url)).listening; i++) await sleep(100);
+  assert.equal(l.listening, true, "a running wait marks the session as listened to");
+  assert.equal(l.via, "wait");
+  assert.ok(Date.now() - Date.parse(l.at) < 5000, l.at);
+  await new Promise((res) => { w.on("exit", res); w.kill(); });
+
+  // The heartbeat outlives the wait for a short grace (the loop re-runs wait), then goes stale.
+  writeFileSync(join(session, "listener.json"), JSON.stringify({ via: "wait", pid: w.pid, at: ago(5 * 60_000).toISOString() }));
+  l = await listener(ready.url);
+  assert.equal(l.listening, false, "a heartbeat minutes old is not a listener");
+  assert.equal(l.via, "wait", "the last sign is still reported");
+
+  run(["patch", "--session", session], { input: JSON.stringify({ agent: { status: "waiting" } }) });
+  l = await listener(ready.url);
+  assert.equal(l.listening, true, "the agent just patched state.json: it is active");
+  assert.equal(l.via, "patch");
+});
+
+test("listener: a serve whose output is piped to a reader (a Monitor) is itself the listener", async (t) => {
+  const { session } = newSession(tmp("grill-lm-"));
+  quiet(session);
+  const s = await startServe(session); t.after(s.stop);
+  const l = await listener(s.ready.url);
+  assert.equal(l.listening, true);
+  assert.equal(l.via, "serve");
 });
 
 test("serve: reuses the last port from server.json, falls back to ephemeral when it is taken; --port wins", async (t) => {
@@ -595,6 +877,109 @@ test("patch: every field the page renders must have the shape the render reads, 
   });
 });
 
+// ---- importance levels and option ratings (docs/importance-and-ratings-design.md) ----
+const rated = (ux, correct, risk, cost) => ({ ux, correct, risk, cost });
+const ratedOpts = () => [
+  { k: "A", text: "Alpha", ratings: rated("good", "good", "mixed", "good") },
+  { k: "B", text: "Beta", ratings: rated("mixed", "poor", "good", "na") },
+];
+
+test("patch: old sessions without axes, levels or ratings pass untouched; new questions get no level by default", () => {
+  const session = seeded({ questions: [qn("q1", 1, { durable: true })] });
+  assert.ok(!("axes" in stateOf(session)), "new writes no axes: absent means the default four");
+  applied(session, { note: "still fine", questions: [{ id: "q2", round: 2, title: "Plain", rec: { option: "A", why: "w" }, options: [{ k: "A", text: "a" }] }] });
+  const st = stateOf(session);
+  assert.ok(!("axes" in st));
+  for (const q of st.questions) {
+    for (const k of ["level", "levelReason"]) assert.ok(!(k in q), `${q.id} gets no ${k} by default`);
+    for (const o of q.options) assert.ok(!("ratings" in o), `${q.id}.${o.k} gets no ratings by default`);
+  }
+  assert.equal(st.questions[0].durable, true, "durable stays in state");
+});
+
+test("patch: a question's level and levelReason, and each option's ratings on the default axes", () => {
+  const session = seeded({ questions: [qn("q1", 1)] });
+  applied(session, { questions: [
+    { id: "q1", level: "careful", levelReason: "high stakes, close call", options: ratedOpts() },
+    { id: "q2", round: 1, title: "Skim one", rec: { option: "A", why: "w" }, level: "skim", levelReason: "low stakes",
+      options: [{ k: "A", text: "a", ratings: { ux: "good" } }, { k: "B", text: "b", ratings: {} }] },
+    { id: "q3", round: 1, title: "Check one", rec: { option: "A", why: "w" }, level: "check", levelReason: "high stakes, clear answer", options: [{ k: "A", text: "a" }] },
+    { id: "q4", round: 1, title: "Taste", rec: { option: "B", why: "calmer" }, level: "yours", levelReason: "taste; no axis separates the options",
+      options: [{ k: "A", text: "Not synced" }, { k: "B", text: "Local only" }] },
+  ] });
+  const st = stateOf(session);
+  assert.equal(st.questions[0].level, "careful");
+  assert.equal(st.questions[0].levelReason, "high stakes, close call");
+  assert.deepEqual(st.questions[0].options[1].ratings, rated("mixed", "poor", "good", "na"));
+  assert.deepEqual(st.questions[1].options[0].ratings, { ux: "good" }, "an axis left out is allowed (no chip)");
+  assert.deepEqual(st.questions.map((q) => q.level), ["careful", "skim", "check", "yours"]);
+
+  rejected(session, { questions: [{ id: "q1", level: "urgent" }] }, /q1\.level must be one of skim\|check\|careful\|yours/);
+  rejected(session, { questions: [{ id: "q1", level: "Careful" }] }, /q1\.level/);
+  rejected(session, { questions: [{ id: "q1", levelReason: 5 }] }, /q1\.levelReason must be a string/);
+  // a level needs its reason line
+  rejected(session, { questions: [{ id: "q1", levelReason: null }] }, /q1\.levelReason/);
+  rejected(session, { questions: [{ id: "q1", levelReason: "  " }] }, /q1\.levelReason/);
+  const bad = (ratings) => ({ questions: [{ id: "q1", options: [{ k: "A", text: "Alpha", ratings }] }] });
+  rejected(session, bad({ speed: "good" }), /q1\.options\[0\]\.ratings.*speed.*not an axis.*ux, correct, risk, cost/);
+  rejected(session, bad({ ux: "great" }), /q1\.options\[0\]\.ratings\.ux must be one of good\|mixed\|poor\|na/);
+  rejected(session, bad(["good"]), /q1\.options\[0\]\.ratings must be an object/);
+  rejected(session, bad("good"), /q1\.options\[0\]\.ratings must be an object/);
+  // A Your-call question carries no ratings: the axes do not separate its options.
+  rejected(session, { questions: [{ id: "q4", options: [{ k: "A", text: "Not synced", ratings: { ux: "good" } }, { k: "B", text: "Local only" }] }] },
+    /q4 is a Your-call question.*ratings/);
+  // moving a rated question to yours means dropping its ratings in the same patch
+  rejected(session, { questions: [{ id: "q1", level: "yours" }] }, /q1 is a Your-call question.*ratings/);
+  applied(session, { questions: [{ id: "q1", level: "yours", levelReason: "taste", options: [{ k: "A", text: "Alpha" }, { k: "B", text: "Beta" }] }] });
+  assert.equal(stateOf(session).questions[0].level, "yours");
+});
+
+test("patch: axes replace the default set; ratings must use the grill's axis keys", () => {
+  const session = seeded({ questions: [qn("q1", 1, { level: "check", levelReason: "high stakes, clear answer", options: ratedOpts() })] });
+  // Swapping the axes under existing ratings fails: those ratings name axes that would no longer exist.
+  rejected(session, { axes: [{ key: "reach", name: "Reach" }, { key: "spend", name: "Spend" }] }, /q1\.options\[0\]\.ratings.*ux.*not an axis.*reach, spend/);
+
+  const fresh = seeded({ questions: [] });
+  applied(fresh, { axes: [{ key: "reach", name: "Reach" }, { key: "spend", name: "Ad spend" }], questions: [
+    { id: "q1", round: 1, title: "Channel", rec: { option: "A", why: "w" }, level: "careful", levelReason: "high stakes, close call",
+      options: [{ k: "A", text: "Email", ratings: { reach: "mixed", spend: "good" } }, { k: "B", text: "Ads", ratings: { reach: "good", spend: "poor" } }] },
+  ] });
+  assert.deepEqual(stateOf(fresh).axes, [{ key: "reach", name: "Reach" }, { key: "spend", name: "Ad spend" }]);
+  rejected(fresh, { questions: [{ id: "q1", options: [{ k: "A", text: "Email", ratings: { ux: "good" } }] }] }, /ux.*not an axis.*reach, spend/);
+
+  rejected(fresh, { axes: [] }, /axes must be a non-empty array/);
+  rejected(fresh, { axes: "ux" }, /axes must be a non-empty array/);
+  rejected(fresh, { axes: [{ key: "reach" }, { key: "spend", name: "Spend" }] }, /axes\[0\].*key.*name/);
+  rejected(fresh, { axes: [{ key: "", name: "Blank" }] }, /axes\[0\]/);
+  rejected(fresh, { axes: [{ key: "reach", name: "Reach" }, { key: "reach", name: "Reach again" }] }, /axis key reach appears twice/);
+  applied(fresh, { axes: null, questions: [{ id: "q1", options: [{ k: "A", text: "Email" }, { k: "B", text: "Ads" }] }] });
+  assert.ok(!("axes" in stateOf(fresh)), "axes: null goes back to the default four");
+});
+
+test("patch: axes keep their names, keys and order while ratings remain", () => {
+  const defaults = [{ key: "ux", name: "User experience" }, { key: "correct", name: "Technical correctness" }, { key: "risk", name: "Risk" }, { key: "cost", name: "Cost" }];
+  const session = seeded({ questions: [qn("q1", 1, { options: ratedOpts() })] });
+  const stable = /axes cannot change while ratings remain/;
+  rejected(session, { axes: defaults.map((a) => ({ ...a, name: `New ${a.name}` })) }, stable);
+  rejected(session, { axes: [...defaults, { key: "reach", name: "Reach" }] }, stable);
+  rejected(session, { axes: defaults.toReversed() }, stable);
+  applied(session, { axes: defaults.map(({ key, name }) => ({ name, key })) });
+  applied(session, { axes: null });
+  assert.ok(!("axes" in stateOf(session)));
+
+  const axes = [{ key: "ux", name: "Ease of use" }, { key: "reach", name: "Reach" }];
+  const custom = seeded({ questions: [] });
+  applied(custom, { axes, questions: [qn("q1", 1, { options: [{ k: "A", text: "Alpha", ratings: { ux: "good" } }] })] });
+  rejected(custom, { axes: axes.map((a) => ({ ...a, name: `New ${a.name}` })) }, stable);
+  rejected(custom, { axes: [...axes, { key: "cost", name: "Cost" }] }, stable);
+  rejected(custom, { axes: axes.slice(0, 1) }, stable);
+  rejected(custom, { axes: null }, stable);
+  rejected(custom, { axes: defaults, questions: [{ id: "q1", options: ratedOpts() }] }, stable);
+  applied(custom, { axes: axes.map(({ key, name }) => ({ name, key })) });
+  applied(custom, { axes: null, questions: [{ id: "q1", options: [{ k: "A", text: "Alpha" }] }] });
+  assert.ok(!("axes" in stateOf(custom)));
+});
+
 test("patch: a stdin that cannot be read exits non-zero with one stderr line and leaves state.json untouched", () => {
   const session = seeded({ questions: [qn("q1", 1)] });
   const before = rawState(session);
@@ -691,5 +1076,185 @@ test("cli: an unknown subcommand prints usage and exits 2, including inherited n
     assert.equal(r.status, 2, `${name} must exit 2`);
     assert.equal(r.stdout, "", `${name} must print nothing on stdout`);
     assert.match(r.stderr, /^grill: usage: server\.mjs [^\n]+\n$/, `${name} must print one usage line`);
+  }
+});
+
+test("serve: loopback by default — no lanUrl in ready or server.json, url prints one line", async (t) => {
+  const { session } = newSession(tmp("grill-loop-"));
+  const s = await startServe(session); t.after(s.stop);
+  assert.ok(!("lanUrl" in s.ready), "no LAN URL promised when listening on loopback only");
+  const info = JSON.parse(readFileSync(join(session, "server.json"), "utf8"));
+  assert.ok(!("lanUrl" in info));
+  assert.equal(info.host, "127.0.0.1");
+  assert.equal(run(["url", "--session", session]), s.ready.url);
+});
+
+test("serve --lan: ready and server.json carry a tokenized LAN URL; the LAN origin is accepted", async (t) => {
+  const all = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
+  if (!all.length) { t.skip("no LAN IPv4 interface on this machine"); return; }
+  const rfc1918 = (ip) => ip.startsWith("10.") || ip.startsWith("192.168.") || (() => { const m = ip.match(/^172\.(\d+)\./); return !!m && Number(m[1]) >= 16 && Number(m[1]) <= 31; })();
+  const expected = all.find(rfc1918) || all[0]; // RFC 1918 first, so a Tailscale 100.x never wins over Wi-Fi
+  const { session } = newSession(tmp("grill-lan-"));
+  const s = await startServe(session, ["--lan"]); t.after(s.stop);
+  assert.match(s.ready.url, /^http:\/\/127\.0\.0\.1:\d+\/$/, "the primary URL stays localhost");
+  assert.match(s.ready.lanUrl, new RegExp(`^http://${expected.replace(/\./g, "\\.")}:\\d+/\\?t=[0-9a-f]{32}$`), "the LAN URL carries a 128-bit token and prefers RFC 1918");
+  const info = JSON.parse(readFileSync(join(session, "server.json"), "utf8"));
+  assert.equal(info.lanUrl, s.ready.lanUrl);
+  assert.equal(info.host, "0.0.0.0");
+
+  const token = new URL(s.ready.lanUrl).searchParams.get("t");
+  const lanBase = s.ready.lanUrl.replace(/\/\?t=.*$/, "/");
+  const lan = (p, tok = token) => lanBase + p + (tok ? `?t=${tok}` : "");
+  const lanOrigin = new URL(s.ready.lanUrl).origin;
+
+  assert.equal((await fetch(s.ready.url + "state")).status, 200, "localhost still serves without a token");
+  assert.equal((await fetch(lan("state"))).status, 200, "the LAN URL serves with the token");
+  assert.equal((await fetch(lanBase + "state")).status, 403, "the LAN address without a token is rejected");
+  assert.equal((await fetch(lan("state", "wrong"))).status, 403, "a wrong token is rejected");
+  const actions = [{ q: "q1", type: "defer" }];
+  const sendAs = (url, origin) => fetch(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ actions }) });
+  assert.equal((await sendAs(lan("send"), lanOrigin)).status, 200, "the LAN origin is accepted with the token");
+  assert.equal((await sendAs(lanBase + "send", lanOrigin)).status, 403, "a tokenless LAN send is rejected, curl included");
+  // The token is the authentication in LAN mode, so a valid one skips the Origin allowlist: the
+  // page opened as http://<name>.local:<port>/?t=… must be able to send. Token-less requests keep it.
+  const port = new URL(s.ready.url).port;
+  const dotLocal = `http://my-mac.local:${port}`;
+  assert.equal((await sendAs(lan("send"), dotLocal)).status, 200, "a .local origin with the token is accepted");
+  assert.equal((await sendAs(`${s.ready.url}send?t=${token}`, dotLocal)).status, 200, "a valid token skips the allowlist on loopback too");
+  assert.equal((await sendAs(`${s.ready.url}send?t=wrong`, dotLocal)).status, 403, "a wrong token does not skip the allowlist");
+  assert.equal((await sendAs(lan("send"), "null")).status, 403, "the sandboxed visual iframe has the token in its src, so an opaque origin stays rejected");
+  assert.equal((await sendAs(s.ready.url + "send", dotLocal)).status, 403, "a token-less request keeps the Origin allowlist");
+  assert.equal((await sendAs(s.ready.url + "send", "https://evil.example")).status, 403, "a foreign origin is still rejected on loopback");
+  const themeAs = (url, origin) => fetch(url, { method: "POST", headers: { "content-type": "application/json", origin }, body: JSON.stringify({ theme: "system" }) });
+  assert.equal((await themeAs(lan("theme"), dotLocal)).status, 200, "the theme toggle works from a .local origin with the token");
+  assert.equal((await themeAs(lan("theme"), "null")).status, 403, "and rejects the iframe's opaque origin");
+  assert.equal((await themeAs(lanBase + "theme", lanOrigin)).status, 403, "a tokenless LAN theme write is rejected");
+  assert.equal((await fetch(lanBase)).status, 403, "the LAN page without a token is rejected");
+  assert.equal((await fetch(lan("", token))).status, 200, "the LAN page serves with the token");
+  assert.equal((await fetch(lanBase + "events")).status, 403, "LAN /events without a token is rejected");
+  assert.equal((await fetch(lan("events"))).status, 200, "LAN /events serves with the token");
+  assert.equal((await fetch(lanBase + "visual")).status, 403, "LAN /visual without a token is rejected");
+  assert.equal((await fetch(lan("visual"))).status, 404, "LAN /visual with the token passes the gate (404, no visual yet)");
+  await s.out.nth(4); // ready + the three accepted sends
+
+  assert.deepEqual(run(["url", "--session", session, "--all"]).split("\n"), [s.ready.url, s.ready.lanUrl], "url --all prints both");
+  assert.equal(run(["url", "--session", session]), s.ready.url, "plain url still prints one line");
+});
+
+test("serve --lan: the Host check admits the LAN host, and any Host with a valid token on a LAN socket; loopback keeps its allowlist", async (t) => {
+  const lanIps = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal);
+  if (!lanIps.length) { t.skip("no LAN IPv4 interface on this machine"); return; }
+  const { session } = newSession(tmp("grill-lan-host-"));
+  const s = await startServe(session, ["--lan"]); t.after(s.stop);
+  const lan = new URL(s.ready.lanUrl);
+  const token = lan.searchParams.get("t");
+  const port = lan.port;
+  const lanBase = `http://${lan.host}/`;
+  const dotLocal = `my-mac.local:${port}`;
+  const send = JSON.stringify({ actions: [{ q: "q1", type: "defer" }] });
+
+  assert.equal((await raw(lanBase, { path: `/state?t=${token}` })).status, 200, "the printed LAN host passes the Host check");
+  for (const p of ["/", "/state", "/events"]) {
+    assert.equal((await raw(lanBase, { path: `${p}?t=${token}`, host: dotLocal })).status, 200, `LAN ${p} under a .local Host with the token is served`);
+  }
+  assert.equal((await raw(lanBase, { method: "POST", path: `/send?t=${token}`, host: dotLocal, body: send, headers: { "content-type": "application/json", origin: `http://${dotLocal}` } })).status, 200, "a .local Send with the token lands");
+  for (const [path, host] of [["/state", dotLocal], ["/state?t=wrong", dotLocal], ["/state", lan.host], ["/state", `attacker.example:${port}`]]) {
+    assert.equal((await raw(lanBase, { path, host })).status, 403, `LAN ${path} with Host ${host} and no valid token is refused`);
+  }
+  for (const host of [dotLocal, `attacker.example:${port}`, lan.host.replace(/:\d+$/, `:${Number(port) + 1}`)]) {
+    const res = await raw(s.ready.url, { path: `/state?t=${token}`, host });
+    assert.equal(res.status, 403, `loopback with Host ${host} is refused even with the token`);
+    assert.deepEqual(JSON.parse(res.body), { error: "unrecognized Host header" });
+  }
+  assert.equal((await raw(s.ready.url, { path: "/state", host: lan.host })).status, 200, "the LAN host is this server, on loopback too");
+  await s.out.nth(2);
+});
+
+test("serve --host ADDR: the address it prints is an accepted Host", async (t) => {
+  const ip = Object.values(networkInterfaces()).flat().find((a) => a && a.family === "IPv4" && !a.internal);
+  if (!ip) { t.skip("no LAN IPv4 interface on this machine"); return; }
+  const { session } = newSession(tmp("grill-host-addr-"));
+  const s = await startServe(session, ["--host", ip.address]); t.after(s.stop);
+  const u = new URL(s.ready.url);
+  assert.equal(u.hostname, ip.address);
+  assert.equal((await raw(s.ready.url, { path: `/state${u.search}` })).status, 200, "the printed URL is served");
+  assert.equal((await raw(s.ready.url, { path: "/state" })).status, 403, "and still needs its token");
+});
+
+test("serve: --lan with --host, and --open with --open-command, are rejected with one stderr line", () => {
+  const { session } = newSession(tmp("grill-flag-"));
+  for (const extra of [["--lan", "--host", "127.0.0.1"], ["--lan", "--host"], ["--host"], ["--open", "--open-command", "true"]]) {
+    const r = spawnSync(process.execPath, [SERVER, "serve", "--session", session, ...extra], { encoding: "utf8", env });
+    assert.notEqual(r.status, 0);
+    assert.equal(r.stdout, "", "nothing on stdout when the flags conflict");
+    assert.match(r.stderr, /^grill: [^\n]+\n$/, "exactly one grill: line on stderr");
+  }
+});
+
+test("serve --open-command: the program runs with the live URL and the stdout protocol is untouched", async (t) => {
+  const dir = tmp("grill-open-");
+  const seen = join(dir, "opened.txt");
+  const probe = join(dir, "probe.mjs");
+  writeFileSync(probe, `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(seen)}, process.argv[2] + "\\n");\n`);
+  chmodSync(probe, 0o755);
+  const { session } = newSession(dir);
+  const s = await startServe(session, ["--open-command", probe]); t.after(s.stop);
+  assert.match(s.ready.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+
+  await post(s.ready.url, { actions: [{ q: "q1", type: "defer" }] });
+  assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, "stdout still carries ready then sends, nothing else");
+  if (process.platform === "win32") return; // shebang probes do not execute there; the protocol asserts above are the portable part
+  let got = "";
+  for (let i = 0; i < 40 && !got; i++) {
+    await sleep(250);
+    try { got = readFileSync(seen, "utf8").trim(); } catch { /* probe has not run yet */ }
+  }
+  assert.equal(got, s.ready.url, "the program received the live URL as its argument");
+});
+
+// --open goes through the OS opener found on PATH (open / xdg-open), so these tests put a stub
+// opener (or none) first on PATH: no real browser ever opens. The server itself is run by absolute
+// path, so a PATH without node is fine.
+async function serveWithOpen(session, path, extra = ["--open"]) {
+  const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env: { ...env, PATH: path }, stdio: ["ignore", "pipe", "pipe"] });
+  const out = lineReader(child.stdout);
+  let err = ""; child.stderr.on("data", (d) => { err += d; });
+  const ready = JSON.parse(await out.nth(1));
+  const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+  return { child, ready, out, stop, stderr: () => err };
+}
+const waitFor = async (cond) => { for (let i = 0; i < 40 && !cond(); i++) await sleep(100); return cond(); };
+const opener = process.platform === "darwin" ? "open" : "xdg-open";
+
+test("serve --open: the OS opener receives the live URL; stdout keeps the ready-then-sends protocol", async (t) => {
+  if (process.platform === "win32") { t.skip("the Windows opener is cmd /c start, not a PATH stub"); return; }
+  const dir = tmp("grill-open-os-");
+  const seen = join(dir, "opened.txt");
+  writeFileSync(join(dir, opener), `#!/bin/sh\necho "$1" >> ${JSON.stringify(seen)}\n`);
+  chmodSync(join(dir, opener), 0o755);
+  const { session } = newSession(dir);
+  const s = await serveWithOpen(session, dir); t.after(s.stop);
+  assert.ok(await waitFor(() => { try { return readFileSync(seen, "utf8").trim() === s.ready.url; } catch { return false; } }), "the stub opener got the URL");
+  await post(s.ready.url, { actions: [{ q: "q1", type: "defer" }] });
+  assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, "stdout still carries ready then sends, nothing else");
+  assert.ok(await waitFor(() => s.stderr() !== ""), "the outcome is reported on stderr");
+  assert.equal(s.stderr(), `grill: opened ${s.ready.url} in the browser\n`, "one line, once the opener succeeded");
+});
+
+test("serve --open: no opener (headless) or a failing one leaves one stderr note and the server running", async (t) => {
+  if (process.platform === "win32") { t.skip("the Windows opener is cmd /c start, not a PATH stub"); return; }
+  const empty = tmp("grill-open-none-");
+  const failing = tmp("grill-open-fail-");
+  writeFileSync(join(failing, opener), "#!/bin/sh\necho 'xdg-open: no method available for opening' >&2\nexit 3\n");
+  chmodSync(join(failing, opener), 0o755);
+  for (const [why, path] of [["no opener on PATH", empty], ["an opener that exits non-zero", failing]]) {
+    const { session } = newSession(tmp("grill-open-h-"));
+    const s = await serveWithOpen(session, path); t.after(s.stop);
+    assert.ok(await waitFor(() => /could not open/.test(s.stderr())), `${why}: a note on stderr`);
+    assert.match(s.stderr(), new RegExp(`^grill: could not open ${s.ready.url.replace(/[.?/]/g, "\\$&")} automatically; open it by hand\n$`), `${why}: exactly one grill: line, naming the URL`);
+    assert.equal(s.child.exitCode, null, `${why}: the server keeps running`);
+    assert.equal((await fetch(s.ready.url + "state")).status, 200, `${why}: and keeps serving`);
+    await post(s.ready.url, { actions: [{ q: "q1", type: "defer" }] });
+    assert.equal(JSON.parse(await s.out.nth(2)).seq, 1, `${why}: stdout untouched`);
   }
 });

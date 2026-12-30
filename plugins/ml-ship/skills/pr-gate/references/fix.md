@@ -14,6 +14,7 @@ git -C "$WT" push "$HEAD_URL" HEAD:<head-branch>
 
 - **Renovate / Dependabot** may force-push over your commit. Change the bot's config, or land the fix on the base and let it rebase.
 - **Forks**: push only if `maintainerCanModify` is true.
+- **When the PR adds or moves a dependency**, a commit or push would run the repo's hooks on your machine, new version and all. Run their commands in the container first, if Trust allows running it, then commit and push with `git -c core.hooksPath=/dev/null`, and say so in the report.
 - A commit that fails the repo's grammar can silently drop out of a release.
 - Tell the person if their own checkout is on this branch: it is now behind.
 

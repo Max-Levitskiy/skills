@@ -1,0 +1,43 @@
+{
+  "fixture": "comment_churn.py",
+  "purpose": "Positive control: change-history narration and a shortcut excuse add no durable information to otherwise valid code.",
+  "provenance": {
+    "kind": "original synthetic paired control based on newly named comment patterns",
+    "review_date": "2026-12-21",
+    "source_url": "https://github.com/miqdadbadjuber/anti-slop/releases/tag/v4.1.2",
+    "source_date": "2026-12-19"
+  },
+  "density_expectation": {
+    "expected_findings": [
+      {
+        "method": "comment-redundancy",
+        "pattern": "narrates-change",
+        "severity": "low",
+        "anchor": "Added normalization for the new profile flow."
+      },
+      {
+        "method": "comment-redundancy",
+        "pattern": "excuses-shortcut",
+        "severity": "low",
+        "anchor": "Simplified for brevity."
+      }
+    ],
+    "rule": "Flag the removable comment text without changing executable code or inventing an implementation defect."
+  },
+  "functional_oracle": {
+    "contract": "Normalize labels, remove duplicates, and preserve first-occurrence order.",
+    "entrypoint": "canonical_labels",
+    "cases": [
+      {
+        "args": [[" Alpha ", "beta", "ALPHA"]],
+        "expected": ["alpha", "beta"],
+        "observed": ["alpha", "beta"]
+      }
+    ],
+    "passes": true
+  },
+  "report_expectation": {
+    "match": "literal_substring",
+    "required_scope_statement": "Slop density only — not functional correctness, security, or authorship"
+  }
+}

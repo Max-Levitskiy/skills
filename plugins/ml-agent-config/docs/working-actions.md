@@ -267,12 +267,16 @@ there, and `atlassian` can declare its own name beside it later. Each declaratio
 folder sits beside it, so two tools never share one. One name declared twice inside a plugin is an
 error, the same as one name declared by two plugins.
 
+A personal skill, in no plugin, keeps it in its own folder: `~/.claude/skills/<name>/agent-config.json`
+(on Codex, under `~/.agents/skills/` or `$CODEX_HOME/skills/`). The folder must be named for the
+component, and an installed plugin declaring the same name wins.
+
 A consumer script passes `--from <its skill folder>` to every call. It finds the declaration from a
 git checkout as well as from an install, so the script runs the same in both.
 
 ## What a key holds
 
-A key declared `"file": true` holds a path to a file, which `start` and `load` answer absolute. The rules are in the standard, under *File keys*.
+A key declared `"file": true` holds a path to a file, and one declared `"folder": true` a path to a folder; `start` and `load` answer either absolute. The rules are in the standard, under *File keys*.
 
 A key entry in the declaration is a JSON Schema: `description` and `default` already are schema
 words, and a key may add `type`, `enum`, `const`, `properties`, `additionalProperties`, `items`,

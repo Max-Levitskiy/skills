@@ -25,6 +25,13 @@ Plugins are `ml-<domain>` and skills are bare, giving `/ml-<domain>:<skill>`. Th
 in CONTRIBUTING.md § Naming and ADR 0001. Run `bash scripts/validate-naming.sh` after adding,
 renaming, or moving any plugin or skill.
 
+## Stack
+
+Code a plugin ships (helper scripts, CLIs, hooks and their tests) is TypeScript run by Bun, tested
+with `bun:test`, and uses what Bun has built in before any dependency. No Python. The exception is
+a skill vendored from an upstream repo (`/ml-upstream:fork`): it keeps the upstream's stack, so
+upstream changes still apply.
+
 ## Releasing a plugin
 
 `claude plugin update` compares versions only, so a change merged at the old version never reaches

@@ -19,6 +19,10 @@ aggregate a weighted 0–100 density score.
 Detect **repeated meaning — not just repeated words** — in any text, then either
 report it or fix it. AI-generated prose often restates the same idea in different
 phrasing; this skill finds those patterns and measures information density.
+The density score is not an AI-authorship verdict: human writing can be
+repetitive, and model-edited writing can be dense. The core semantic checks can
+be used across languages, but the targeted cliché and filler examples are
+English-oriented and are not calibrated as cross-language style detectors.
 
 ### Use
 
@@ -95,7 +99,7 @@ five are code-specific:
 | `code-duplication` | Clone / near-clone blocks; reimplementations of existing repo utils |
 | `verbosity-inflation` | Logic expressed in materially more code than the idiomatic form |
 | `dead-code-filler` | Unused vars/helpers, leftover debug prints, TODO stubs |
-| `comment-redundancy` | Comments restating the code instead of explaining why |
+| `comment-redundancy` | Comments restating code, narrating edit history, or excusing shortcuts instead of explaining why |
 | `over-abstraction` | Single-use wrappers, speculative generality |
 | `error-masking` | Broad/silent catches, redundant defensive checks |
 | `convention-adherence` | Ignoring repo idioms or existing utilities *(diff mode only)* |
@@ -110,10 +114,12 @@ fail or don't apply drop out and the remaining weights renormalize.
 
 ### Status
 
-**This release (0.3.2):** adds an evidence-backed `import-streak` pattern and
-paired positive/negative fixtures. It does not change weights, penalties, or
-score bands; model-harness comparison is still required before claiming an
-accuracy improvement.
+**This release (0.4.3):** names two comment-slop patterns that the existing
+decision rule did not cover explicitly: edit-history narration and shortcut
+excuses. Paired fixtures distinguish those removable comments from durable
+input and ordering constraints on identical executable code. Weights,
+penalties, and score bands are unchanged; model-harness comparison is still
+required before claiming an accuracy improvement.
 
 v1, smoke-validated in both input modes across Python and TypeScript (see
 [`skills/code/workspace/SMOKE.md`](skills/code/workspace/SMOKE.md)). The composite **weights, the

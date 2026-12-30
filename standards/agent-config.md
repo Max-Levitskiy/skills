@@ -27,7 +27,7 @@ Four fixed layers, and two more for each [context](#contexts) that applies here.
 | **user-repo** | `~/.agents/config/<name>/user-repo/<repo identity>/config.json` | n/a (outside repo) | your settings for one repository, in every worktree of it |
 | **local** | `<repo>/.agents/config/<name>/config.local.json` | **no — gitignored** | per-checkout overrides, personal paths |
 
-`<repo>` is the git top level (`git rev-parse --show-toplevel`). The repo identity is the origin (`github.com/Owner/Name`), or an id minted by `agent-config repos register` for a repository with none. Outside a git repo the repo, user-repo and local layers do not exist: the global layer applies, with any context whose path filter matches. A component must still work with only the global layer, since plenty of useful work happens in a scratch directory.
+`<repo>` is the git top level (`git rev-parse --show-toplevel`). The repo identity is the origin (`github.com/Owner/Name`), or an id minted by `agent-config repos register` for a repository with none. A minted id other than `mint/` and 12 lowercase hex digits, or an identity with an empty, `.` or `..` segment, a backslash or a NUL, is no identity, so the user-repo layer cannot be pointed outside `~/.agents/config/<name>/user-repo/`. Outside a git repo the repo, user-repo and local layers do not exist: the global layer applies, with any context whose path filter matches. A component must still work with only the global layer, since plenty of useful work happens in a scratch directory.
 
 `<name>` names one tool — the skill name, or the name a skill and its subagent share. One namespace, deliberately: a skill and its subagent are the same tool wearing two hats, and they should read the same file. Forcing two configs would make the user answer the same questions twice and then keep both copies in sync by hand. Pick one name per tool and use it from every component that serves that tool. A plugin holding several tools uses several names (`ml-workplace` reads both `fellow` and `atlassian`), and a name never changes when its plugin is renamed or regrouped. Names are directory names, so different tools never collide.
 
@@ -323,6 +323,8 @@ A layer replaces it by naming another file, kept beside that layer's config, so 
 - **The contents are as trusted as their layer.** A file from the repo layer came from whoever can commit there. A component that follows the file as instructions treats it like the repo's `AGENTS.md`.
 
 `null` in a layer removes an inherited path, as with any key, and the default applies again.
+
+A key declared `"folder": true` holds a path to a folder instead, under every rule above, and must name a folder. It lets a layer replace a component's files one at a time instead of all at once: the component ships its own folder as the default, and the component decides how a file it finds in the layer's folder combines with its own. pr-gate's `references` key is one, where `<node>.md` replaces a node's instructions and `<node>.extend.md` adds to them.
 
 ## Declaring and reading config
 
