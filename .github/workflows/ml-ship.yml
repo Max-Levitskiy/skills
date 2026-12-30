@@ -1,0 +1,26 @@
+name: ml-ship
+
+on:
+  pull_request:
+    paths:
+      - plugins/ml-ship/**
+      - .github/workflows/ml-ship.yml
+  push:
+    branches: [main]
+    paths:
+      - plugins/ml-ship/**
+      - .github/workflows/ml-ship.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: pr-gate scripts (bun test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun test ./plugins/ml-ship/

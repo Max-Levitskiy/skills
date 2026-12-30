@@ -1,6 +1,6 @@
 # update_branch
 
-Work in a scratch worktree (`references/verify.md`).
+Work in a scratch worktree (`references/verify.md`), and push as `fix` does.
 
 - Merge the base in rather than rebase when the repo squash-merges: a conflict is resolved once, and the intermediate commits are discarded anyway. Where the merge method needs linear history, rebase.
 - Never settle a semantic conflict by picking a side. Read why each side changed, and keep both.
