@@ -12,7 +12,7 @@
 import { dirname, isAbsolute, join, normalize } from "path";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { ConfigError, ownValueAt, type ConfigObject, type ConfigValue, type Layer } from "./layers";
-import { pluginInstalls, type DependencyKind, type Harness } from "./harness";
+import { personalSkillRoots, pluginInstalls, type DependencyKind, type Harness } from "./harness";
 import { pathKind, resolveFileKey, type PathKind } from "./file-keys";
 import { check, keySchema, keySchemaProblems, type Defs, type ValueSchema } from "./key-schema";
 
@@ -310,7 +310,8 @@ export function listDeclarations(harness: Harness): { name: string; plugin: stri
 
 /**
  * Find the declaration for `name`. `--from` is the development override for a git checkout, which
- * appears in no registry; otherwise every installed plugin of the detected harness is scanned.
+ * appears in no registry; otherwise every installed plugin of the detected harness is scanned, then
+ * the person's own skill folder of that name, so an installed plugin always wins.
  * Several versions of one plugin resolve to the newest, which is not a guess between authors;
  * two different plugins declaring one name is, and fails.
  */
@@ -334,6 +335,10 @@ export function findDeclaration(name: string, harness: Harness, from?: string): 
 
   const matches = [...byPlugin.entries()];
   if (matches.length === 0) {
+    const personal = personalSkillRoots(harness)
+      .map((root) => join(root, name, DECLARATION_FILE))
+      .find((path) => existsSync(path) && declaredName(path) === name);
+    if (personal) return read(personal, name);
     throw new ConfigError(
       `No installed plugin declares the agent-config name "${name}". ` +
         `Every component needs an ${DECLARATION_FILE} at its plugin root or in its skill's folder. ` +

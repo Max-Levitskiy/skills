@@ -138,6 +138,12 @@ function candidatePaths(harness: Harness, root: string, kind: DependencyKind, na
   return [join(root, "agents", `${name}.md`)];
 }
 
+/** Where the person's own skills sit, outside any plugin. A repository's are left out: its author is not them. */
+export function personalSkillRoots(harness: Harness): string[] {
+  if (harness === "claude") return [join(claudeHome(), "skills")];
+  return [join(homedir(), ".agents", "skills"), join(codexHome(), "skills")];
+}
+
 export interface DependencyLookup {
   /** Where it was found, or null when it is not installed. */
   foundAt: string | null;

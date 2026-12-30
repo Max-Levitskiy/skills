@@ -74,3 +74,29 @@ describe("a declaration in a skill's folder", () => {
     expect(found.stderr).toContain("declared more than once inside ml-twice@max-skills");
   });
 });
+
+describe("a declaration in a personal skill", () => {
+  const home = claudeHome({
+    "ml-solo@max-skills": (root) => writeDeclaration(root, "solo"),
+  });
+  writeDeclaration(join(home, "skills", "timesheet"), "timesheet");
+  writeDeclaration(join(home, "skills", "solo"), "solo");
+  writeDeclaration(join(home, "skills", "renamed"), "other");
+
+  test("is found by the skill's name, without --from", () => {
+    const found = run(home, "path", "timesheet");
+    expect(found.code).toBe(0);
+    expect(JSON.parse(found.stdout).declaration).toBe(join(home, "skills", "timesheet", "agent-config.json"));
+  });
+
+  test("never shadows an installed plugin", () => {
+    expect(JSON.parse(run(home, "path", "solo").stdout).declaration).toBe(
+      join(home, "cache", "ml-solo@max-skills", "agent-config.json"),
+    );
+  });
+
+  test("must sit in the folder of its name", () => {
+    expect(run(home, "path", "other").code).toBe(2);
+    expect(run(home, "path", "renamed").code).toBe(2);
+  });
+});
