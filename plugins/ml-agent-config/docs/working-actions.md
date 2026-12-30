@@ -267,6 +267,10 @@ there, and `atlassian` can declare its own name beside it later. Each declaratio
 folder sits beside it, so two tools never share one. One name declared twice inside a plugin is an
 error, the same as one name declared by two plugins.
 
+A personal skill, in no plugin, keeps it in its own folder: `~/.claude/skills/<name>/agent-config.json`
+(on Codex, under `~/.agents/skills/` or `$CODEX_HOME/skills/`). The folder must be named for the
+component, and an installed plugin declaring the same name wins.
+
 A consumer script passes `--from <its skill folder>` to every call. It finds the declaration from a
 git checkout as well as from an install, so the script runs the same in both.
 
