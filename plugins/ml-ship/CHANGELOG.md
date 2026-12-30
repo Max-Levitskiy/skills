@@ -2,6 +2,10 @@
 
 What each ml-ship version changed.
 
+## 0.11.1
+
+- With no PR named on GitHub, a branch whose PR already merged gets that PR reported, not a menu of unrelated open ones.
+
 ## 0.11.0
 
 From the first real run of the dependency-update gate.
