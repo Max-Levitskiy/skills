@@ -14,7 +14,7 @@ From the first real run of the dependency-update gate.
 - A check that passed only on a retry is classified like a red one, and a green check counts only for the base it ran on.
 - A dependency that is declared and never used is recognised, and its removal drafted as a ticket.
 - A run told to judge only answers `declined` wherever the gate asks leave to write.
-- Auto-merge is used only when a required check is pending, and never for a dependency update above the low tier. "Nothing ran" is ready only when no CI applies and your own gates ran.
+- Auto-merge is used only when a required check is pending, and never for a dependency update. "Nothing ran" is ready only when no CI applies and your own gates ran.
 - For a CI action, the bundle it runs is checked against its source. `update-trust.ts --range` takes three dots as well as two.
 - **Upgrading with your own graph:** add `verify -> facts` and `judge -> facts` on `moved`, or the walk stops there when the head moves.
 

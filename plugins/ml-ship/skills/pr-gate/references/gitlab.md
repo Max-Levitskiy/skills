@@ -34,6 +34,7 @@ P="projects/:fullpath"
 ```bash
 glab api "$P/jobs/<id>/trace" | tail -200
 glab api "$P/pipelines/<id>/jobs?scope[]=failed&per_page=100"
+glab api "$P/pipelines/<id>/jobs?include_retried=true&per_page=100"   # a job listed twice passed on a retry
 glab api "$P/pipelines?ref=<target>&per_page=5"                    # the same job on the target
 glab api "$P/pipelines?source=merge_request_event&per_page=20"     # a job the target never runs
 glab api -X POST "$P/jobs/<id>/retry"

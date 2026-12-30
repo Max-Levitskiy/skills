@@ -17,10 +17,10 @@ On a PR already merged or closed, readiness is moot: answer the question asked a
 
 ## A dependency update that is not ready
 
-It gets one of two verdicts, and neither waits for a person:
+It gets one of two verdicts, and neither waits for a person, except for a review the forge requires:
 
 - **Fix**: the cause is known and a change to this PR removes it, such as a setting, a later version or a call site. Name the change. If pushing was declined or nobody could allow it, the current version stays until that change is on the branch, and the verdict stays **fix** however well it did in a scratch clone.
-- **Hold on `<current version>` until `<condition>`**: everything else, "not sure" included. The condition is one a later run can check with a command, and the report gives the command: a release at or above a version, an upstream issue closed, a date the release age is reached, a named proof passing. "Until someone reviews it" is not a condition.
+- **Hold on `<current version>` until `<condition>`**: everything else, "not sure" included. The condition is one a later run can check with a command, and the report gives the command: a release at or above a version, an upstream issue closed, a date the release age is reached, a named proof passing. "Until someone reviews it" is not a condition, unless the forge requires that review (`gh pr view <PR> --json reviewDecision`).
 
 With both on one PR the verdict is the hold, and the fix is listed beside it: it lands on the base first, or with the version the hold waits for. If a commit on the branch already stopped the bot, say who has to bring that version.
 
@@ -32,4 +32,4 @@ When the version you hold on has an advisory that reaches us, say so and look fo
 
 **`merge`** needs ready *and* permission. "Ready" is a finding about the PR, and it never supplies the permission. Permission is a request: "merge it", "land it", "merge if it's clean". Or it is a standing one, written in the base branch's convention docs or a config layer, that covers this kind of PR. "Validate this", "is this safe?" and "why is CI red?" ask for a verdict. Permission does not carry to another PR, and a PR the script chose because none was named needs the person to confirm it before a merge. A condition that failed ("merge if nothing breaks", and something does) is `verdict`.
 
-If merging is permitted, only CI is left and a required check covers it, take `merge`: auto-merge is the watch. With no required check, take `wait`, since auto-merge would merge at once. A dependency update above the low tier takes `wait` too: auto-merge would land it on a base, or after a bot's push on a head, its proofs never saw. Still pending after one `wait`, or anything else, is `verdict`.
+If merging is permitted, only CI is left and a required check covers it, take `merge`: auto-merge is the watch. With no required check, take `wait`, since auto-merge would merge at once. A dependency update takes `wait` too, at any tier: auto-merge would land it on a base, or after a bot's push on a head, its proofs never saw. Still pending after one `wait`, or anything else, is `verdict`.
