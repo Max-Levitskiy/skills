@@ -1,8 +1,8 @@
 # update_proof
 
-Merge the current base into the head in a scratch worktree, and work on that. Then produce every proof `update_risk` listed, in the order below, and give each a row in a ledger: the proof, its state, the evidence.
+Merge the current base into the head, in the clone `references/verify.md` sets up, and work on that. Then produce every proof `update_risk` listed, in the order below, and give each a row in a ledger: the proof, its state, the evidence.
 
-- `shown`: a command you ran on this head and base, with its output, and it held.
+- `shown`: a command you ran on this head and base, with its output, and it held. A CI job counts only as "Our usage is tested" says.
 - `failed`: you ran it and it did not hold. Queue the fix if you know one, and run the proof again with the fix in place before you call it known.
 - `not applicable`: a fact from the artifact rules it out. State the fact.
 - `missing`: you could not produce it. Name what stopped you, the failure it would have caught, and the command that would settle it.
@@ -22,10 +22,10 @@ Every package the lockfile diff adds or moves, transitive ones too:
 
 ```bash
 bun <this-skill-dir>/scripts/update-trust.ts --range <base>..<head> [--min-age-days <n>]   # npm: bun.lock, package-lock.json, pnpm-lock.yaml
-bun <this-skill-dir>/scripts/update-trust.ts <pkg>@<old>..<new>...                         # sends the names you give
+bun <this-skill-dir>/scripts/update-trust.ts <pkg>@<old>..<new>...                         # sends the names you give, and reads no lockfile
 ```
 
-It compares the locked artifact with the registry's, and flags release age, a changed publisher or maintainer, install scripts, a changed license, new advisories and packages new to the tree. What it lists as not examined is `missing` until you check it by hand. When a lockfile does not say where a package comes from, its name is not sent: state the ones you know are public with `--public unscoped,@types,<name>`, after reading the registry settings of the repo and its CI.
+With `--range` it compares the locked artifact with the registry's. For packages you name, compare the lockfile's URL and integrity by hand with `npm view <pkg>@<new> dist`. It flags release age, a changed publisher or maintainer, install scripts, a changed license, new advisories and packages new to the tree. What it lists as not examined is `missing` until you check it by hand. When a lockfile does not say where a package comes from, its name is not sent: state the ones you know are public with `--public unscoped,@types,<name>`, after reading the registry settings of the repo and its CI.
 
 A flag is a question. Answer it from the artifact: read a new install script and the files it runs, check that a new publisher is the project's own CI or a known maintainer. The age floor is the repo's own (`minimumReleaseAge` or the like), else 3 days, and an urgent security fix that reaches us waives it. Too young is a hold with a date.
 
@@ -52,6 +52,15 @@ gh api -X GET --paginate search/issues -f per_page=100 -f q='repo:<owner>/<repo>
 ## Our usage is tested
 
 Take the rows of the usage map a change in the range reaches, and one smoke test of what we mainly use it for. For each, name the test that runs it against the real dependency, not a mock of it. Where none does, write one that passes on the old version, then run it on the new one. A test never seen passing on the old version proves nothing about the update. A test worth keeping goes in the PR if you may push, else in the report.
+
+**A CI job is evidence here**, so a suite that needs a database or its own containers is not run again, when all of this holds:
+
+- It is green on this exact head, and its log shows the test ran: not skipped, not replayed from a cache.
+- You traced its command to a test that runs the new version against the row of the usage map you claim it for.
+- The PR changes neither the job nor the test.
+- The base branch's last run of the same job passed that test on the old version.
+
+It counts for the gates of "Base and neighbours" too when it ran on the current base. A green check you did not trace is still not evidence.
 
 For a library with types, our call sites also type-check against the new version. Types nobody checked make this row `missing`.
 

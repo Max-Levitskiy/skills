@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Artifact, type Facts, fromRange, judge, type Move, moves, type Packument, registries, type Resolved, resolved } from "./update-trust.ts";
+import { type Artifact, type Facts, fromRange, judge, type Move, moves, type Packument, registries, report, type Resolved, resolved } from "./update-trust.ts";
 
 const PUBLIC = "https://registry.npmjs.org/";
 const versionsOf = (r: Resolved) => Object.fromEntries([...r.registry].map(([k, v]) => [k, [...v.keys()].sort()]));
@@ -225,6 +225,15 @@ describe("judging a package", () => {
     expect(got.flags).toEqual(["advisory NEW, not in 1.0.0: bad", "advisory STILL, not in 1.0.0: bad"]);
     expect(got.notes).toEqual(["fixes 1 advisories of 1.0.0: FIXED", "1 advisories in both versions: BOTH"]);
   });
+});
+
+test("a package named without its lockfile is never reported as clean", () => {
+  const result = (artifacts?: Artifact[]) => ({ move: { name: "is-odd", from: "3.0.0", to: "3.0.1", artifacts }, flags: [], notes: [] });
+  const named = report([result()], []);
+  expect(named.code).toBe(1);
+  expect(named.text).toContain("is-odd 3.0.0 -> 3.0.1: LOCKED ARTIFACT NOT COMPARED");
+  expect(named.text).not.toContain("Nothing flagged");
+  expect(report([result([{ integrity: "sha512-x" }])], []).code).toBe(0);
 });
 
 test("an empty minimum age is refused, not read as zero", () => {

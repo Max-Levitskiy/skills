@@ -15,7 +15,7 @@ Ask first: any question not asked yet makes the outcome `questions`. Their answe
 - An outdated thread means its lines changed, not that the concern was fixed. Check the current head.
 - Do not apply `suggestion` blocks with the forge button: one commit each, gates skipped.
 - A bot's "reviewing" notice, or a head pushed minutes ago in a repo where bots review, means findings are still coming. Wait if the question was readiness; otherwise say so in the report.
-- On a PR someone else wrote (`author:` vs `you:`), triage and report, and ask before you reply or resolve.
+- On a PR someone else wrote (`author:` vs `you:`), a bot included, triage and report, and ask before you reply or resolve. An agent's finding you refuted with evidence is settled once the refutation is in the report, posted or not.
 - A bot arguing back gets an answer only if it brings a new fact about the code.
 
 Done when every finding has an outcome, and the only threads left open are people's and the ones you asked about. Re-run the facts to confirm.

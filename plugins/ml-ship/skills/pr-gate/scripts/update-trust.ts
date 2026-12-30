@@ -3,7 +3,8 @@
 // update adds or moves. Read-only: it asks the public registry and OSV, and installs nothing.
 //
 //   bun update-trust.ts --range <base>..<head> [--repo <dir>]   # from the lockfile diff
-//   bun update-trust.ts <pkg>@<old>..<new> <pkg>@<new>...       # named, the second form is an addition
+//   bun update-trust.ts <pkg>@<old>..<new> <pkg>@<new>...       # named, the second form is an addition;
+//                                                               # reads no lockfile, so never exits 0
 //   options: --min-age-days <n> (default 3), --at <ISO time> (judge as of then, default now),
 //            --public <item>,... (names you know are public: a scope, a package, or `unscoped`)
 //
@@ -251,7 +252,7 @@ async function advisories(name: string, version: string): Promise<Advisory[]> {
   return found;
 }
 
-type Result = { move: Move; flags: string[]; notes: string[]; failed?: string };
+export type Result = { move: Move; flags: string[]; notes: string[]; failed?: string };
 
 async function check(move: Move, at: number, minAgeDays: number): Promise<Result> {
   const url = `${PUBLIC}${move.name.replace("/", "%2f")}`;
@@ -365,20 +366,30 @@ async function main(argv: string[]): Promise<number> {
   );
   results.sort((a, b) => a.move.name.localeCompare(b.move.name));
 
+  const { text, code } = report(results, unexamined);
+  console.log(text);
+  return code;
+}
+
+/** What to print, and the exit code. A package named on the command line came with no lockfile to compare. */
+export function report(results: Result[], unexamined: string[]): { text: string; code: number } {
   const label = (m: Move) => (m.from === m.to ? `${m.name} ${m.to} (same version, locked artifact changed)` : `${m.name} ${m.from ?? "(new)"} -> ${m.to}`);
   const lines = (items: string[]) => items.map((i) => `  - ${i}`).join("\n");
   const flagged = results.filter((r) => r.flags.length > 0);
   const failed = results.filter((r) => r.failed);
-  const clean = results.filter((r) => r.flags.length === 0 && !r.failed);
-  console.log(`${results.length} packages added, moved or re-pinned, ${flagged.length} flagged, ${failed.length + unexamined.length} not examined`);
-  for (const r of flagged) console.log(`\n${label(r.move)}\n${lines(r.flags)}`);
-  if (failed.length + unexamined.length > 0) {
-    console.log(`\nNOT EXAMINED, check each by hand:\n${lines([...failed.map((r) => `${label(r.move)}: lookup failed, ${r.failed}`), ...unexamined])}`);
-  }
+  const clean = results.filter((r) => r.flags.length === 0 && !r.failed && r.move.artifacts);
+  const open = [
+    ...failed.map((r) => `${label(r.move)}: lookup failed, ${r.failed}`),
+    ...results.filter((r) => !r.failed && !r.move.artifacts).map((r) => `${label(r.move)}: LOCKED ARTIFACT NOT COMPARED, only --range reads the lockfile${r.flags.length === 0 ? ". The registry side raised nothing" : ""}`),
+    ...unexamined,
+  ];
+  const out = [`${results.length} packages added, moved or re-pinned, ${flagged.length} flagged, ${open.length} not examined or only in part`];
+  for (const r of flagged) out.push(`\n${label(r.move)}\n${lines(r.flags)}`);
+  if (open.length > 0) out.push(`\nNOT EXAMINED, check each by hand:\n${lines(open)}`);
   const notes = results.filter((r) => r.notes.length > 0);
-  if (notes.length > 0) console.log(`\nFor information:\n${lines(notes.flatMap((r) => r.notes.map((n) => `${r.move.name} ${r.move.to} ${n}`)))}`);
-  if (clean.length > 0) console.log(`\nNothing flagged: ${clean.map((r) => label(r.move)).join(", ")}`);
-  return failed.length + unexamined.length > 0 ? 1 : flagged.length > 0 ? 10 : 0;
+  if (notes.length > 0) out.push(`\nFor information:\n${lines(notes.flatMap((r) => r.notes.map((n) => `${r.move.name} ${r.move.to} ${n}`)))}`);
+  if (clean.length > 0) out.push(`\nNothing flagged: ${clean.map((r) => label(r.move)).join(", ")}`);
+  return { text: out.join("\n"), code: open.length > 0 ? 1 : flagged.length > 0 ? 10 : 0 };
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

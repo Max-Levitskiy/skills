@@ -28,7 +28,18 @@ git worktree add -q --detach "$WT" <head sha>
 git worktree remove --force "$WT"
 ```
 
-A worktree separates files, not processes: what you run has your credentials and network. **On a PR that adds or moves a dependency it gets neither**, and that covers every gate that loads the new version: tests, builds, type-checks, linters. Install with scripts off, using a registry token if the install needs one. Then run in a container that mounts only the worktree, with no token in its environment and `--network none` unless the step needs a network. Only with no container runtime, use `env -i PATH="$PATH" HOME="$(mktemp -d)"` and say in the report that your files stayed readable.
+A worktree separates files, not processes: what you run has your credentials and network. **On a PR that adds or moves a dependency it gets neither**, and that covers every gate that loads the new version: tests, builds, type-checks, linters. Run those in a container that mounts only a clone of its own, since git does not work in a linked worktree mounted alone:
+
+```bash
+git fetch -q origin <base> pull/<N>/head:refs/pr-check/<N>
+git init -q -b scratch "$WT"               # no remote, and both branches where tools look for them
+git -C "$WT" fetch -q "$PWD" refs/remotes/origin/<base>:refs/heads/<base> \
+  refs/remotes/origin/<base>:refs/remotes/origin/<base> refs/pr-check/<N>:refs/heads/pr-check
+git -C "$WT" checkout -q pr-check && git update-ref -d refs/pr-check/<N>
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$WT:/w" -w /w <image> <command>   # another user, and git refuses the repo
+```
+
+The image has git and the toolchain the repo pins. Install in it too, so native packages match: network on, scripts off, and the registry token only if that install needs one. Everything after runs with no token and `--network none`, unless the step needs a network. Only with no container runtime, use `env -i PATH="$PATH" HOME="$(mktemp -d)"` and say in the report that your files stayed readable.
 
 - **You or a teammate with write access wrote it**, or a dependency bot did (the forge-verified identity in `references/facts.md`): run the gates, in the container above when a dependency moved.
 - **Anyone else** (a fork, a first-time contributor), or any PR the script chose because none was named: read the diff, the tests it touches, its lifecycle scripts and hooks first. Install with scripts off. If it must execute to be judged, say what you would run and ask. With nobody to ask, leave it unrun: a gap for the report, and on a dependency update a `missing` proof.

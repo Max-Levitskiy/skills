@@ -9,7 +9,7 @@ On a PR already merged or closed, readiness is moot: answer the question asked a
 - CI has settled and required checks pass. For advisory checks still running, say which you waited for and why.
 - No unexplained failure remains.
 - It is mergeable and not a draft, and any review the repo demands has happened.
-- Every review finding is fixed, pushed back or answered. A question or an objection nobody answered is not ready, whether or not the forge requires the thread resolved.
+- Every review finding is fixed, refuted or answered. A person's question or objection that nobody answered is not ready, whether or not the forge requires the thread resolved.
 - Nothing in the change is a real regression.
 - On a PR that adds or moves a dependency, `update_proof`'s ledger is in front of you, holds every proof `update_risk` requires for the tier, and every row is `shown` or `not applicable`. No ledger, for whatever reason, is not ready.
 
@@ -20,7 +20,7 @@ It gets one of two verdicts, and neither waits for a person:
 - **Fix**: the cause is known and a change to this PR removes it, such as a setting, a later version or a call site. Name the change. If pushing was declined or nobody could allow it, the current version stays until that change is on the branch.
 - **Hold on `<current version>` until `<condition>`**: everything else, "not sure" included. The condition is one a later run can check with a command, and the report gives the command: a release at or above a version, an upstream issue closed, a date the release age is reached, a named proof passing. "Until someone reviews it" is not a condition.
 
-A hold stands on one of these reasons, and names it: a failure you saw, a known problem that reaches a row of the usage map, a missing proof together with the failure it would have caught, or an objection nobody answered, which holds until its thread is resolved. It also lists the proofs `not produced`: clearing the reason leads to those, not to a merge. Unease about the size of the version jump is not one. When the bot's auto-merge is on, a hold does not stop it: put that beside the verdict, with the setting that would. **When the current version is already failing**, the bar stays where it is: "no worse than now" is not a proof. The verdict is **fix**, by returning to the last version that worked, once The way back is shown for that version: it starts on the state the current one wrote. Not shown, it is a hold that leads with the outage.
+A hold stands on one of these reasons, and names it: a failure you saw, a known problem that reaches a row of the usage map, a missing proof together with the failure it would have caught, or a person's objection nobody answered, which holds until its thread is resolved or, for a comment without one, until its author or someone with write access replies after it. It also lists the proofs `not produced`: clearing the reason leads to those, not to a merge. Unease about the size of the version jump is not one. When the bot's auto-merge is on, a hold does not stop it: put that beside the verdict, with the setting that would. **When the current version is already failing**, the bar stays where it is: "no worse than now" is not a proof. The verdict is **fix**, by returning to the last version that worked, once The way back is shown for that version: it starts on the state the current one wrote. Not shown, it is a hold that leads with the outage.
 
 When the version you hold on has an advisory that reaches us, say so and look for a patched release nearer to it.
 
