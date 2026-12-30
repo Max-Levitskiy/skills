@@ -10,7 +10,7 @@ The facts list unresolved threads, top-level comments and review bodies, from pe
 
 **A person's comment carries context you cannot see**, so give it the benefit of the doubt: look for what they saw before deciding they are wrong. A taste call goes their way, so it is a fix or nothing to do. Suggest pushing back only when following the comment would do harm or it rests on a checked fact that is false. Then ask the person you work for, with the evidence and a polite draft reply, and post it only if they agree. The reviewer resolves their own thread, whatever the outcome. If you cannot tell whether a person wrote it (`references/facts.md`), treat it as a person's.
 
-Ask first: any open question makes the outcome `questions`. Their answer turns the finding into a fix or a push-back on the way back here. With no answer, keep it open and put the question and your recommendation in the report. Otherwise, any queued fix, from a review or from `update_proof`, makes the outcome `fixes`.
+Ask first: any question not asked yet makes the outcome `questions`. Their answer turns the finding into a fix or a push-back on the way back here. With no answer, it stays open, is not asked again on this walk, and goes in the report with your recommendation. Then any queued fix, from a review or from `update_proof`, makes the outcome `fixes`.
 
 - An outdated thread means its lines changed, not that the concern was fixed. Check the current head.
 - Do not apply `suggestion` blocks with the forge button: one commit each, gates skipped.

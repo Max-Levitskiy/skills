@@ -4,25 +4,32 @@
 //
 //   bun update-trust.ts --range <base>..<head> [--repo <dir>]   # from the lockfile diff
 //   bun update-trust.ts <pkg>@<old>..<new> <pkg>@<new>...       # named, the second form is an addition
-//   options: --min-age-days <n> (default 3), --at <ISO time> (judge as of then, default now)
+//   options: --min-age-days <n> (default 3), --at <ISO time> (judge as of then, default now),
+//            --public <item>,... (names you know are public: a scope, a package, or `unscoped`)
 //
+// A name leaves this machine only when the lockfile or the repo's own config shows it is on the
+// public registry, or you gave it here. Whatever else changed is listed as not examined.
 // Needs a Bun that has Bun.JSONC and Bun.YAML.
-// Exit 0: nothing flagged. 10: at least one flag. 1: something was not looked up, so the answer is incomplete.
+// Exit 0: nothing flagged. 10: at least one flag. 1: something was not examined, so the answer is incomplete.
 
-export type Move = { name: string; from: string | null; to: string };
+/** One locked copy of a package. Several can share a version. */
+export type Artifact = { tarball?: string; integrity?: string };
+/** `from` equals `to` when only the locked artifact changed. */
+export type Move = { name: string; from: string | null; to: string; artifacts?: Artifact[] };
 type Version = {
   license?: unknown;
   scripts?: Record<string, string>;
-  hasInstallScript?: boolean;
   maintainers?: { name: string }[];
   _npmUser?: { name: string };
   deprecated?: string;
+  dist?: { tarball?: string; integrity?: string; shasum?: string };
 };
 export type Packument = { time: Record<string, string>; versions: Record<string, Version> };
 export type Advisory = { id: string; published?: string; withdrawn?: string; summary?: string };
 
-type NpmEntry = { name?: string; version?: string; resolved?: string; link?: boolean };
-type PnpmResolution = { tarball?: string; repo?: string };
+type NpmEntry = { name?: string; version?: string; resolved?: string; integrity?: string; link?: boolean; inBundle?: boolean };
+type PnpmSource = { tarball?: string; repo?: string; integrity?: string };
+type PnpmLock = { lockfileVersion?: unknown; packages?: Record<string, PnpmSource & { resolution?: PnpmSource }> };
 
 const LOCKFILES = /(^|\/)(bun\.lock|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml)$/;
 const UNREAD_LOCKFILES = /(^|\/)(yarn\.lock|bun\.lockb)$/;
@@ -36,66 +43,127 @@ function splitSpec(spec: string): [string, string] | null {
 }
 
 const isRegistryVersion = (v: string) => /^\d+\.\d+\.\d+[-+.\w]*$/.test(v);
+const scopeOf = (name: string) => (name.startsWith("@") ? name.split("/")[0]! : "unscoped");
 
-/** What a lockfile resolves: versions from the public registry, and whatever comes from elsewhere. */
-export type Resolved = { registry: Map<string, Set<string>>; elsewhere: Set<string> };
+/** Where names with no registry in the lockfile come from: a scope, a package or `unscoped`, to its registry's URL. */
+export type Registries = Map<string, string>;
+
+/** What a repo's own config states. Silence settles nothing: a user's or CI's config can still redirect a name. */
+export function registries(npmrc: string | null, pnpmWorkspace: string | null): Registries {
+  const found: Registries = new Map();
+  const set = (key: string, url: unknown) => {
+    if (typeof url === "string") found.set(key === "default" ? "unscoped" : key, `${url.replace(/\/+$/, "")}/`);
+  };
+  const yaml = (pnpmWorkspace ? Bun.YAML.parse(pnpmWorkspace) : null) as { registry?: unknown; registries?: Record<string, unknown> } | null;
+  for (const [key, url] of Object.entries({ default: yaml?.registry, ...yaml?.registries })) set(key, url);
+  for (const m of (npmrc ?? "").matchAll(/^\s*(?:(@[^:\s]+):)?registry\s*=\s*"?([^"\s]+)"?/gm)) set(m[1] ?? "default", m[2]);
+  return found;
+}
+
+/** What a lockfile resolves: artifacts shown to be on the public registry, and a line for each of the rest. */
+export type Resolved = { registry: Map<string, Map<string, Artifact[]>>; elsewhere: Set<string>; undecided: Set<string> };
 
 /** Throws on a format it cannot read: an unread lockfile must never look like an unchanged one. */
-export function resolved(path: string, text: string): Resolved {
-  const registry = new Map<string, Set<string>>();
-  const elsewhere = new Set<string>();
-  const add = (name: string, version: string, source: string | undefined) => {
+export function resolved(path: string, text: string, known: Registries = new Map()): Resolved {
+  const out: Resolved = { registry: new Map(), elsewhere: new Set(), undecided: new Set() };
+  /** `source` is the URL the lockfile gives, PUBLIC when its format implies that, or undefined when it says nothing. */
+  const add = (name: string, version: string, source: string | undefined, integrity: string | undefined) => {
     if (/^(workspace|link|root):/.test(version)) return;
-    if (source || !isRegistryVersion(version)) elsewhere.add(`${name}@${version}${source ? ` from ${source}` : ""}`);
-    else registry.set(name, (registry.get(name) ?? new Set()).add(version));
+    const pin = integrity ? ` (${integrity})` : "";
+    if (!isRegistryVersion(version)) {
+      out.elsewhere.add(`${name}@${version}${source && !version.includes(source) ? ` from ${source}` : ""}${pin}`);
+      return;
+    }
+    const from = source ?? known.get(name) ?? known.get(scopeOf(name));
+    if (from === undefined) out.undecided.add(`${name}@${version}${pin}`);
+    else if (!from.startsWith(PUBLIC)) out.elsewhere.add(`${name}@${version} from ${from}${pin}`);
+    else {
+      const versions = out.registry.get(name) ?? new Map<string, Artifact[]>();
+      const tarball = source && source !== PUBLIC ? source : undefined;
+      versions.set(version, [...(versions.get(version) ?? []), { tarball, integrity }]);
+      out.registry.set(name, versions);
+    }
   };
-  const foreign = (url: unknown) => (typeof url === "string" && url !== "" && !url.startsWith(PUBLIC) ? url : undefined);
+  /** A folder name that installs another package is how an alias looks, and a swap. */
+  const alias = (installedAs: string, name: string, version: string) => {
+    if (installedAs !== name) out.elsewhere.add(`${installedAs} installs ${name}@${version}: an alias, check it is meant`);
+  };
 
   if (path.endsWith("bun.lock")) {
     const lock = Bun.JSONC.parse(text) as { packages?: Record<string, [string, ...unknown[]]> };
-    if (!lock.packages) throw new Error(`${path}: no "packages" section`);
-    for (const [spec, source] of Object.values(lock.packages)) {
-      // The second item is the registry's URL, empty for the default one.
+    if (!lock.packages) throw new Error('no "packages" section');
+    for (const [key, [spec, source, , integrity]] of Object.entries(lock.packages)) {
       const parts = splitSpec(spec);
-      if (parts) add(...parts, foreign(source));
+      if (!parts) throw new Error(`cannot read the package "${spec}"`);
+      // A registry package is [spec, URL, info, integrity], with an empty URL for the public registry.
+      const fromRegistry = typeof source === "string" && typeof integrity === "string";
+      if (isRegistryVersion(parts[1]) && !fromRegistry) throw new Error(`cannot read the source of "${spec}"`);
+      add(...parts, fromRegistry ? source || PUBLIC : undefined, fromRegistry ? integrity : undefined);
+      if (fromRegistry) alias(/(?:@[^/]+\/)?[^/]+$/.exec(key)?.[0] ?? key, ...parts);
     }
   } else if (path.endsWith(".json")) {
     const lock = JSON.parse(text) as { packages?: Record<string, NpmEntry> };
-    if (!lock.packages) throw new Error(`${path}: lockfileVersion 1 is not supported`);
+    if (!lock.packages) throw new Error("lockfileVersion 1 is not supported");
     for (const [key, entry] of Object.entries(lock.packages)) {
-      const name = entry.name ?? key.split("node_modules/").at(-1);
-      if (key.includes("node_modules/") && name && entry.version && !entry.link) add(name, entry.version, foreign(entry.resolved));
+      if (!key.includes("node_modules/") || entry.link || !entry.version) continue;
+      const installedAs = key.split("node_modules/").at(-1)!;
+      const name = entry.name ?? installedAs;
+      if (entry.inBundle && !entry.resolved) out.elsewhere.add(`${name}@${entry.version} bundled inside ${key.split("/node_modules/")[0]}`);
+      else add(name, entry.version, entry.resolved, entry.integrity);
+      alias(installedAs, name, entry.version);
     }
   } else {
-    const lock = Bun.YAML.parse(text) as { lockfileVersion?: unknown; packages?: Record<string, { resolution?: PnpmResolution }> };
-    if (!(Number.parseFloat(String(lock?.lockfileVersion)) >= 6)) {
-      throw new Error(`${path}: lockfileVersion ${lock?.lockfileVersion} is not supported, 6 and later are`);
-    }
-    for (const [key, entry] of Object.entries(lock.packages ?? {})) {
-      const parts = splitSpec(key.replace(/^\//, "").replace(/\(.*$/, ""));
-      if (!parts) throw new Error(`${path}: cannot read the package "${key}"`);
-      add(...parts, foreign(entry.resolution?.tarball ?? entry.resolution?.repo));
+    // pnpm writes one document, or two when the repo pins its package manager.
+    const parsed = Bun.YAML.parse(text) as PnpmLock | PnpmLock[];
+    for (const lock of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (!(Number.parseFloat(String(lock?.lockfileVersion)) >= 6)) {
+        throw new Error(`lockfileVersion ${lock?.lockfileVersion} is not supported, 6 and later are`);
+      }
+      for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+        const parts = splitSpec(key.replace(/^\//, "").replace(/\(.*$/, ""));
+        if (!parts) throw new Error(`cannot read the package "${key}"`);
+        const source = entry.resolution ?? entry;
+        add(...parts, source.tarball ?? source.repo, source.integrity);
+      }
     }
   }
-  return { registry, elsewhere };
+  return out;
 }
 
 const newest = (versions: string[]) => versions.sort(Bun.semver.order).at(-1) ?? null;
+const pinOf = (a: Artifact) => `${a.tarball ?? ""} ${a.integrity ?? ""}`;
 
-/** Versions the new lockfile has and the old one lacks, each against the nearest version it replaces. */
-export function moves(before: Map<string, Set<string>>, after: Map<string, Set<string>>): Move[] {
+/** Versions the new lockfile adds, each against the nearest it replaces, and versions whose locked artifact changed. */
+export function moves(before: Resolved["registry"], after: Resolved["registry"]): Move[] {
   const out: Move[] = [];
   for (const [name, versions] of after) {
-    const old = [...(before.get(name) ?? [])];
-    for (const to of versions) {
-      if (old.includes(to)) continue;
-      const gone = old.filter((v) => !versions.has(v));
-      const pool = gone.length > 0 ? gone : old;
+    const old = before.get(name) ?? new Map<string, Artifact[]>();
+    for (const [to, artifacts] of versions) {
+      const was = old.get(to);
+      if (was) {
+        const pins = new Set(was.map(pinOf));
+        if (artifacts.some((a) => !pins.has(pinOf(a)))) out.push({ name, from: to, to, artifacts });
+        continue;
+      }
+      const gone = [...old.keys()].filter((v) => !versions.has(v));
+      const pool = gone.length > 0 ? gone : [...old.keys()];
       const below = pool.filter((v) => Bun.semver.order(v, to) < 0);
-      out.push({ name, from: newest(below) ?? newest(pool), to });
+      out.push({ name, from: newest(below) ?? newest(pool), to, artifacts });
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What the lockfile installs that is not the artifact the registry has for that name and version. */
+function swapped(artifacts: Artifact[], dist: Version["dist"]): string[] {
+  const published = new Set((dist?.integrity ?? "").split(/\s+/).filter(Boolean));
+  if (dist?.shasum) published.add(`sha1-${Buffer.from(dist.shasum, "hex").toString("base64")}`);
+  const out = artifacts.flatMap(({ tarball, integrity }) => [
+    ...(tarball && tarball !== dist?.tarball ? [`THE LOCKFILE INSTALLS ANOTHER TARBALL: ${tarball}, the registry has ${dist?.tarball}`] : []),
+    ...(!integrity ? ["the lockfile pins no integrity"] : []),
+    ...(integrity && !integrity.split(/\s+/).every((i) => published.has(i)) ? [`THE LOCKED INTEGRITY IS NOT THE REGISTRY'S: ${integrity}`] : []),
+  ]);
+  return [...new Set(out)];
 }
 
 const installScripts = (v: Version) =>
@@ -104,50 +172,63 @@ const licenseOf = (v: Version) =>
   typeof v.license === "string" ? v.license : ((v.license as { type?: string } | undefined)?.type ?? "none stated");
 const names = (v: Version) => (v.maintainers ?? []).map((m) => m.name).sort();
 
-/** The flags for one move. An empty list means nothing to ask about. */
-export function flags(move: Move, doc: Packument, advisories: Advisory[], at: number, minAgeDays: number): string[] {
+export type Facts = {
+  doc: Packument;
+  /** Versions npm says run something on install, a native build with no script of its own included. */
+  runsOnInstall: Set<string>;
+  /** Advisories for the version moved to, and for the one moved from. */
+  advisories: { to: Advisory[]; from: Advisory[] };
+};
+
+/** `flags` are questions to answer. `notes` are facts that raise none. */
+export function judge(move: Move, facts: Facts, at: number, minAgeDays: number): { flags: string[]; notes: string[] } {
+  const { doc, runsOnInstall } = facts;
   const next = doc.versions[move.to];
   const publishedAt = Date.parse(doc.time[move.to] ?? "");
-  if (!next || Number.isNaN(publishedAt)) return ["not on the registry: unpublished, or never there"];
+  if (!next || Number.isNaN(publishedAt)) return { flags: ["not on the registry: unpublished, or never there"], notes: [] };
   const prev = move.from ? doc.versions[move.from] : undefined;
-  const out: string[] = [];
+  const flags = swapped(move.artifacts ?? [], next.dist);
+  const notes: string[] = [];
 
   const age = (at - publishedAt) / DAY;
   if (age < minAgeDays) {
-    out.push(`released ${age.toFixed(1)} days ago, ${minAgeDays} reached at ${new Date(publishedAt + minAgeDays * DAY).toISOString()}`);
+    flags.push(`released ${age.toFixed(1)} days ago, ${minAgeDays} reached at ${new Date(publishedAt + minAgeDays * DAY).toISOString()}`);
   }
-  if (next.deprecated) out.push(`deprecated: ${next.deprecated}`);
+  if (next.deprecated) flags.push(`deprecated: ${next.deprecated}`);
 
-  const scripts = installScripts(next);
-  if (scripts.length === 0 && next.hasInstallScript) scripts.push("a native build (binding.gyp)");
+  const scriptsOf = (version: string, v: Version) => {
+    const scripts = installScripts(v);
+    return scripts.length === 0 && runsOnInstall.has(version) ? ["a native build"] : scripts;
+  };
+  const scripts = scriptsOf(move.to, next).join("; ");
+  if (scripts) {
+    const same = move.from !== null && prev !== undefined && scriptsOf(move.from, prev).join("; ") === scripts;
+    flags.push(same ? `runs on install, by the same command as before (${scripts}): diff the files it runs` : `new or changed install script: ${scripts}`);
+  }
   if (!move.from) {
-    const first = Date.parse(doc.time.created ?? "");
-    out.push(`new to the tree, by ${next._npmUser?.name ?? "an unknown publisher"}, first published ${new Date(first).toISOString().slice(0, 10)}, ${licenseOf(next)}`);
-    if (scripts.length > 0) out.push(`install script: ${scripts.join("; ")}`);
+    const first = new Date(Date.parse(doc.time.created ?? "")).toISOString().slice(0, 10);
+    flags.push(`new to the tree, by ${next._npmUser?.name ?? "an unknown publisher"}, first published ${first}, ${licenseOf(next)}`);
   } else if (!prev) {
-    out.push(`${move.from} is no longer on the registry, so nothing could be compared`);
-    if (scripts.length > 0) out.push(`install script: ${scripts.join("; ")}`);
+    flags.push(`${move.from} is no longer on the registry, so nothing could be compared`);
   } else {
-    const before = installScripts(prev);
-    if (before.length === 0 && prev.hasInstallScript) before.push("a native build (binding.gyp)");
-    const added = scripts.filter((s) => !before.includes(s));
-    if (added.length > 0) out.push(`new or changed install script: ${added.join("; ")}`);
-    if (licenseOf(prev) !== licenseOf(next)) out.push(`license ${licenseOf(prev)} -> ${licenseOf(next)}`);
+    if (licenseOf(prev) !== licenseOf(next)) flags.push(`license ${licenseOf(prev)} -> ${licenseOf(next)}`);
     if (prev._npmUser?.name !== next._npmUser?.name) {
-      out.push(`publisher ${prev._npmUser?.name ?? "unknown"} -> ${next._npmUser?.name ?? "unknown"}`);
+      flags.push(`publisher ${prev._npmUser?.name ?? "unknown"} -> ${next._npmUser?.name ?? "unknown"}`);
     }
     const [was, is] = [names(prev), names(next)];
-    const joined = is.filter((n) => !was.includes(n));
-    const left = was.filter((n) => !is.includes(n));
-    if (joined.length + left.length > 0) {
-      out.push(`maintainers ${[...joined.map((n) => `+${n}`), ...left.map((n) => `-${n}`)].join(" ")}`);
-    }
+    const changes = [...is.filter((n) => !was.includes(n)).map((n) => `+${n}`), ...was.filter((n) => !is.includes(n)).map((n) => `-${n}`)];
+    if (changes.length > 0) flags.push(`maintainers ${changes.join(" ")}`);
   }
-  for (const a of advisories) {
-    if (Date.parse(a.withdrawn ?? "") <= at || Date.parse(a.published ?? "") > at) continue;
-    out.push(`advisory ${a.id}: ${a.summary ?? "no summary"}`);
-  }
-  return out;
+
+  const active = (list: Advisory[]) => list.filter((a) => !(Date.parse(a.withdrawn ?? "") <= at) && !(Date.parse(a.published ?? "") > at));
+  const [now, then] = [active(facts.advisories.to), active(facts.advisories.from)];
+  const has = (list: Advisory[], a: Advisory) => list.some((b) => b.id === a.id);
+  for (const a of now.filter((a) => !has(then, a))) flags.push(`advisory ${a.id}, not in ${move.from ?? "the tree before"}: ${a.summary ?? "no summary"}`);
+  const kept = now.filter((a) => has(then, a)).map((a) => a.id);
+  const fixed = then.filter((a) => !has(now, a)).map((a) => a.id);
+  if (fixed.length > 0) notes.push(`fixes ${fixed.length} advisories of ${move.from}: ${fixed.join(", ")}`);
+  if (kept.length > 0) notes.push(`${kept.length} advisories in both versions: ${kept.join(", ")}`);
+  return { flags, notes };
 }
 
 async function getJson(url: string, init?: RequestInit): Promise<unknown> {
@@ -156,18 +237,40 @@ async function getJson(url: string, init?: RequestInit): Promise<unknown> {
   return res.json();
 }
 
-async function check(move: Move, at: number, minAgeDays: number): Promise<{ move: Move; flags: string[]; failed?: string }> {
+async function advisories(name: string, version: string): Promise<Advisory[]> {
+  const found: Advisory[] = [];
+  for (let page: string | undefined = ""; page !== undefined; ) {
+    const body = { version, package: { name, ecosystem: "npm" }, ...(page ? { page_token: page } : {}) };
+    const osv = (await getJson("https://api.osv.dev/v1/query", { method: "POST", body: JSON.stringify(body) })) as {
+      vulns?: Advisory[];
+      next_page_token?: string;
+    };
+    found.push(...(osv.vulns ?? []));
+    page = osv.next_page_token || undefined;
+  }
+  return found;
+}
+
+type Result = { move: Move; flags: string[]; notes: string[]; failed?: string };
+
+async function check(move: Move, at: number, minAgeDays: number): Promise<Result> {
+  const url = `${PUBLIC}${move.name.replace("/", "%2f")}`;
   try {
-    const doc = (await getJson(`https://registry.npmjs.org/${move.name.replace("/", "%2f")}`)) as Packument;
-    const osv = (await getJson("https://api.osv.dev/v1/query", {
-      method: "POST",
-      body: JSON.stringify({ version: move.to, package: { name: move.name, ecosystem: "npm" } }),
-    })) as { vulns?: Advisory[] };
-    return { move, flags: flags(move, doc, osv.vulns ?? [], at, minAgeDays) };
+    // Only the abbreviated document says which versions run something on install.
+    const [doc, short, to, from] = await Promise.all([
+      getJson(url) as Promise<Packument>,
+      getJson(url, { headers: { Accept: "application/vnd.npm.install-v1+json" } }) as Promise<{ versions: Record<string, { hasInstallScript?: boolean }> }>,
+      advisories(move.name, move.to),
+      move.from && move.from !== move.to ? advisories(move.name, move.from) : [],
+    ]);
+    const runsOnInstall = new Set(Object.entries(short.versions).flatMap(([v, d]) => (d.hasInstallScript ? [v] : [])));
+    return { move, ...judge(move, { doc, runsOnInstall, advisories: { to, from: move.from === move.to ? to : from } }, at, minAgeDays) };
   } catch (error) {
-    return { move, flags: [], failed: error instanceof Error ? error.message : String(error) };
+    return { move, flags: [], notes: [], failed: messageOf(error) };
   }
 }
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function git(repo: string, ...args: string[]): string | null {
   const r = Bun.spawnSync(["git", "-C", repo, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -179,26 +282,41 @@ function die(message: string): never {
   process.exit(1);
 }
 
-export function fromRange(repo: string, range: string): { list: Move[]; unexamined: string[] } {
+export function fromRange(repo: string, range: string, stated: string[] = []): { list: Move[]; unexamined: string[] } {
   const [tip, head] = range.split("..");
   if (!tip || !head) die(`--range takes <base>..<head>, not "${range}"`);
   // A branch behind its base would otherwise seem to downgrade whatever the base has since moved.
   const base = git(repo, "merge-base", tip, head)?.trim() ?? die(`no merge base of ${tip} and ${head} in ${repo}`);
-  const changed = git(repo, "diff", "--name-only", base, head) ?? die(`git diff ${base} ${head} failed in ${repo}`);
-  const paths = changed.split("\n");
+  // -z, or git quotes a path that is not ASCII and no pattern matches it.
+  const changed = git(repo, "diff", "-z", "--name-only", base, head) ?? die(`git diff ${base} ${head} failed in ${repo}`);
+  const paths = changed.split("\0");
+  const show = (ref: string, path: string) => git(repo, "show", `${ref}:${path}`);
   const locks = paths.filter((p) => LOCKFILES.test(p));
   const unexamined = paths
     .filter((p) => UNREAD_LOCKFILES.test(p) && git(repo, "cat-file", "-e", `${head}:${p}`) !== null)
     .map((p) => `every package in ${p}: format not supported`);
   if (locks.length + unexamined.length === 0) die("no lockfile this script reads changed in the range: name the packages instead");
+
   const list = locks.flatMap((path) => {
     const read = (ref: string): Resolved => {
-      const text = git(repo, "show", `${ref}:${path}`);
-      return text === null ? { registry: new Map(), elsewhere: new Set() } : resolved(path, text);
+      const text = show(ref, path);
+      if (text === null) return { registry: new Map(), elsewhere: new Set(), undecided: new Set() };
+      const dir = path.slice(0, path.lastIndexOf("/") + 1);
+      const config = (file: string) => show(ref, `${dir}${file}`) ?? show(ref, file);
+      const known = registries(config(".npmrc"), config("pnpm-workspace.yaml"));
+      for (const item of stated) if (!known.has(item)) known.set(item, PUBLIC);
+      return resolved(path, text, known);
     };
-    const [before, after] = [read(base), read(head)];
-    unexamined.push(...[...after.elsewhere].filter((e) => !before.elsewhere.has(e)));
-    return moves(before.registry, after.registry);
+    try {
+      const [before, after] = [read(base), read(head)];
+      unexamined.push(...[...after.elsewhere].filter((e) => !before.elsewhere.has(e)));
+      const open = [...after.undecided].filter((e) => !before.undecided.has(e));
+      unexamined.push(...open.map((e) => `${e}: ${path} does not say which registry it is from, so its name was not sent`));
+      return moves(before.registry, after.registry);
+    } catch (error) {
+      unexamined.push(`every package in ${path}: ${messageOf(error)}`);
+      return [];
+    }
   });
   return { list, unexamined };
 }
@@ -214,12 +332,12 @@ async function main(argv: string[]): Promise<number> {
       continue;
     }
     const key = arg.slice(2);
-    if (!["range", "repo", "min-age-days", "at"].includes(key)) die(`unknown option ${arg}`);
-    opts[key] = argv[++i] ?? die(`${arg} needs a value`);
+    if (!["range", "repo", "min-age-days", "at", "public"].includes(key)) die(`unknown option ${arg}`);
+    opts[key] = argv[++i] || die(`${arg} needs a value`);
   }
   const at = opts.at ? Date.parse(opts.at) : Date.now();
-  const minAge = Number(opts["min-age-days"]);
-  if (Number.isNaN(at) || Number.isNaN(minAge)) die("--at takes an ISO time and --min-age-days a number");
+  const minAge = Number(opts["min-age-days"]!.trim() || "none");
+  if (Number.isNaN(at) || !(minAge >= 0)) die("--at takes an ISO time and --min-age-days a number");
 
   const list = specs.map((spec): Move => {
     const [name, versions] = splitSpec(spec) ?? die(`"${spec}" is not <pkg>@<old>..<new>`);
@@ -228,17 +346,17 @@ async function main(argv: string[]): Promise<number> {
   });
   const unexamined: string[] = [];
   if (opts.range) {
-    const found = fromRange(opts.repo!, opts.range);
+    const found = fromRange(opts.repo!, opts.range, opts.public?.split(",").map((s) => s.trim()));
     list.push(...found.list);
     unexamined.push(...found.unexamined);
   }
   if (list.length + unexamined.length === 0) {
     if (!opts.range) die("give --range <base>..<head>, or <pkg>@<old>..<new>");
-    console.log("The lockfile diff adds or moves no registry package.");
+    console.log("The lockfile diff adds, moves or re-pins no package.");
     return 0;
   }
 
-  const results: Awaited<ReturnType<typeof check>>[] = [];
+  const results: Result[] = [];
   const queue = [...list];
   await Promise.all(
     Array.from({ length: 8 }, async () => {
@@ -247,16 +365,18 @@ async function main(argv: string[]): Promise<number> {
   );
   results.sort((a, b) => a.move.name.localeCompare(b.move.name));
 
-  const label = (m: Move) => `${m.name} ${m.from ?? "(new)"} -> ${m.to}`;
+  const label = (m: Move) => (m.from === m.to ? `${m.name} ${m.to} (same version, locked artifact changed)` : `${m.name} ${m.from ?? "(new)"} -> ${m.to}`);
+  const lines = (items: string[]) => items.map((i) => `  - ${i}`).join("\n");
   const flagged = results.filter((r) => r.flags.length > 0);
   const failed = results.filter((r) => r.failed);
-  console.log(`${results.length} packages added or moved, ${flagged.length} flagged, ${failed.length} not looked up`);
-  for (const r of flagged) console.log(`\n${label(r.move)}\n${r.flags.map((f) => `  - ${f}`).join("\n")}`);
-  if (failed.length > 0) console.log(`\nNOT LOOKED UP (private, or the lookup failed):`);
-  for (const r of failed) console.log(`  ${label(r.move)}: ${r.failed}`);
-  if (unexamined.length > 0) console.log(`\nNOT EXAMINED (not from the public npm registry, check the source by hand):`);
-  for (const u of unexamined) console.log(`  ${u}`);
   const clean = results.filter((r) => r.flags.length === 0 && !r.failed);
+  console.log(`${results.length} packages added, moved or re-pinned, ${flagged.length} flagged, ${failed.length + unexamined.length} not examined`);
+  for (const r of flagged) console.log(`\n${label(r.move)}\n${lines(r.flags)}`);
+  if (failed.length + unexamined.length > 0) {
+    console.log(`\nNOT EXAMINED, check each by hand:\n${lines([...failed.map((r) => `${label(r.move)}: lookup failed, ${r.failed}`), ...unexamined])}`);
+  }
+  const notes = results.filter((r) => r.notes.length > 0);
+  if (notes.length > 0) console.log(`\nFor information:\n${lines(notes.flatMap((r) => r.notes.map((n) => `${r.move.name} ${r.move.to} ${n}`)))}`);
   if (clean.length > 0) console.log(`\nNothing flagged: ${clean.map((r) => label(r.move)).join(", ")}`);
   return failed.length + unexamined.length > 0 ? 1 : flagged.length > 0 ? 10 : 0;
 }

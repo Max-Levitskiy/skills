@@ -21,8 +21,8 @@ digraph "pr-gate" {
 
   watch_ci       [label="Start the CI watcher its instructions give (by default this skill's pr-facts.ts --wait) in the background on the head SHA. Stop any watcher already running, your own included: only this one counts. Skip it when the facts show the head's checks settled, or the repo is shown to have no CI. Do not wait for it."];
   verify         [label="Work out what the change really does and who it breaks. Check every claim against the artifact. Run the repo's gates in a scratch worktree."];
-  update_risk    [label="The PR moves a version of something we depend on, whoever opened it. Set the update's risk tier, and write down which proofs that tier requires before gathering any."];
-  update_proof   [label="Produce each required proof on this head and base: trust, known problems, our usage, a real run, post-merge work, the base and its neighbours, the way back. A proof you could not produce is missing, and a missing one blocks the merge."];
+  update_risk    [label="The PR adds or moves something we depend on, whoever opened it. Set the update's risk tier, and write down which proofs that tier requires before gathering any."];
+  update_proof   [label="Merge in the current base, then produce the required proofs, the ones that only read first: trust and known problems, then our usage, a real run, post-merge work, neighbours, the way back. Stop once one decides a hold, and list the rest as not produced. Any proof not shown blocks the merge."];
   triage_reviews [label="Settle each review finding, from people or agents: fix it, push back with evidence, or ask the person with your recommendation. Push back on a person only if the person you work for agrees."];
   ask_finding    [kind="await-signal", label="Put each finding you could not settle to the person, with your recommendation."];
   ci_result      [label="Wait for the watcher, unless the person needs an answer now. Name the state CI settled in on the head SHA."];
@@ -70,7 +70,7 @@ digraph "pr-gate" {
   triage_reviews -> allow_push     [on="fixes"];
   triage_reviews -> ask_finding    [on="questions"];
   ask_finding    -> triage_reviews [on="answered"];
-  ask_finding    -> ci_result      [on="no-answer"];
+  ask_finding    -> triage_reviews [on="no-answer", label="the question stays open, and queued fixes still go out"];
 
   ci_result      -> judge          [on="green"];
   ci_result      -> judge          [on="nothing-ran"];
@@ -88,8 +88,10 @@ digraph "pr-gate" {
 
   judge          -> merge          [on="merge"];
   judge          -> report         [on="verdict"];
+  judge          -> ci_result      [on="wait"];
   merge          -> report         [on="ok"];
   merge          -> facts          [on="moved"];
   merge          -> report         [on="refused"];
+  merge          -> report         [on="exhausted"];
   report         -> done;
 }

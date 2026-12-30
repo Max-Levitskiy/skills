@@ -33,23 +33,23 @@ This part is a graph of its own, [`skills/pr-gate/references/bump_adoption/workf
 
 ### Is a dependency update safe
 
-A pull request that moves a version of something you depend on, opened by a bot or a person, goes through two more nodes after `verify`.
+A pull request that adds or moves something you depend on, opened by a bot or a person, goes through two more nodes after `verify`.
 
 [`update_risk`](skills/pr-gate/references/update_risk.md) sets a tier by what a wrong update breaks, and lists the proofs that tier requires before gathering any. **Low** is a tool nobody ships, and takes minutes. **Medium** ships in your code or builds it. **High** runs as a process others depend on or keeps state: a database, a sync server, an ingress, an operator.
 
-[`update_proof`](skills/pr-gate/references/update_proof.md) produces them:
+[`update_proof`](skills/pr-gate/references/update_proof.md) produces them, the ones that only read first, and stops once one decides a hold. A new version is never run before Trust is settled, and gets none of your credentials when it is.
 
 | Proof | What it shows |
 | --- | --- |
-| Trust | Release age, publisher, install scripts, license and advisories, for transitive packages too (`scripts/update-trust.ts` for npm) |
+| Trust | The locked artifact is the published one, release age, publisher, install scripts, license and advisories, for transitive packages too (`scripts/update-trust.ts` for npm) |
 | Known problems | Upstream issues that reach your usage, and whether a later release fixes them |
-| Our usage | A test that passed on the old version passes on the new one |
-| Real run | The new version starts from the old one's state, with your configuration, limits and production's object counts, beside a control run of the old version |
+| Our usage | What the release reaches in your code: tests that passed on the old version pass on the new one, and the types check |
+| Real run | The new version starts from the old one's state, with your configuration, limits and production's object counts but throwaway credentials and endpoints, beside a control run of the old version |
 | Post-merge work | Deploy and release workflows that pull request CI never runs |
 | Base and neighbours | It holds on the current base, and with the other updates about to land |
 | The way back | The old version starts on the state the new one wrote, or the recovery was rehearsed |
 
-A required proof that is missing blocks "ready". The verdict is then a named fix, or a hold on the current version until a condition a command can check. "Not sure" is a hold, and no path waits for a person who is not there. "Ready" is not permission to merge: that is your request, or a standing permission written in the base branch's docs or a config layer.
+A required proof that is missing blocks "ready". The verdict is then a named fix, or a hold on the current version until a condition a command can check. "Not sure" is a hold, and no path waits for a person who is not there. A question or an objection nobody answered blocks "ready" too. "Ready" is not permission to merge: that is your request, or a standing permission written in the base branch's docs or a config layer.
 
 ### How it relates to Spore
 

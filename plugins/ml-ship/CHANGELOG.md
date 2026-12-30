@@ -6,7 +6,10 @@ What each ml-ship version changed.
 
 - pr-gate proves a dependency update before calling it ready, whoever opened the PR. The new `update_risk` node sets a tier (low, medium, high) and writes down which proofs it requires; `update_proof` produces them: trust for transitive packages too, known upstream problems, a test of our own usage, a real run under our configuration and limits from the old version's state, post-merge work, the current base and neighbouring updates, and the way back. A missing required proof blocks "ready".
 - pr-gate decides with nobody to ask: a dependency update is ready, needs a named fix, or holds on the current version until a condition a command can check, and "not sure" is a hold. Every node that waits for a person has a `no-answer` edge. "Ready" is still not permission to merge; a standing permission counts when the base branch's docs or a config layer state it.
-- `scripts/update-trust.ts` checks every npm package a lockfile diff adds or moves: release age, publisher and maintainers, install scripts, license and advisories.
+- A new version of a dependency is not run, in any node, before Trust is settled, and what runs gets none of your credentials. A rig keeps production's settings but replaces every credential and endpoint, with outbound network blocked.
+- `scripts/update-trust.ts` checks every npm package a lockfile diff adds, moves or re-pins: that the locked artifact is the registry's, release age, publisher and maintainers, install scripts, license and advisories. It sends no name it cannot show to be public.
+- A review question or objection nobody answered blocks "ready", and no longer drops fixes already queued.
+- **Upgrading with your own layer:** a layer's `verify.md` or graph written for 0.9 does not know the new nodes, and a dependency update without a proof ledger is never ready. Add the `dependency-update` outcome from this version's `verify.md` to yours, and the edges of `update_risk` and `update_proof` to your graph, or drop the override.
 
 ## 0.9.0
 

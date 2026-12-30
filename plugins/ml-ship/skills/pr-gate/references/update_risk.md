@@ -2,7 +2,7 @@
 
 `verify` says whether the change is compatible as written. This node decides how much proof it takes to believe that, and `update_proof` produces it.
 
-**The inputs.** `bump_adoption` gives the version range, the usage map and the hand-over list of breaking items. It runs only on a bot's PR, so on a person's PR build all three now by its `range.md`, `usage.md`, `changelog.md` and the hand-over rule in `match.md`. For a service or an image, the usage map is its rendered configuration, its resource limits, the clients that talk to it and the state it keeps. When that configuration lives in one repo and the application that uses it in another, map both.
+**The inputs.** `bump_adoption` gives the version range, the usage map and the hand-over list of breaking items. If it did not run, on a person's PR or a conflicting one, build all three now by its `range.md`, `usage.md`, `changelog.md` and the hand-over rule in `match.md`. For a service or an image, the usage map is its rendered configuration, its resource limits, the clients that talk to it and the state it keeps. When that configuration lives in one repo and the application that uses it in another, map both.
 
 **The tier.** Take the highest row that fits. What a wrong update breaks sets it, not the size of the version jump.
 
