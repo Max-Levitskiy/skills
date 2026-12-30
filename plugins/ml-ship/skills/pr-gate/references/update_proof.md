@@ -14,7 +14,7 @@ Source you read, release notes, the PR's description, a green check that never r
 
 **Trust and Known problems only read, so finish both first.** When one of them decides a hold and you know no fix, or the PR conflicts and nobody allowed the update, stop there: the other rows are `not produced`. Nothing else ends the work early.
 
-On a return here, compare this head and base with the ones you proved, since a bot may have moved the branch along with your push. Repeat every proof the difference could have changed, Trust whenever a lockfile differs, and the one that failed.
+On a return here, compare this head, this base and what each moving tag resolves to with the ones you proved, since a bot may have moved the branch along with your push. Repeat every proof the difference could have changed, Trust whenever a lockfile or a resolved tag differs, and the one that failed.
 
 ## Trust
 
@@ -41,9 +41,9 @@ Elsewhere, ask the same questions. Where a registry does not publish a fact, its
 ## Known problems
 
 - **Where they are filed**: the search returns 0 for a repo with issues turned off. When `gh api repos/<owner>/<repo> --jq .has_issues` is false, or the search without a term is empty, find the tracker its docs or the package's `bugs` field name. A tracker you cannot read makes this proof `missing`. If there is none at all, read the commits after the version we land on instead.
-- **Issues**: opened since the first release in the range, open or closed. Search for the new version, and for each symbol, option and error text in the usage map. Then list the titles of all issues opened since the release line we land on began (5.2.0 for 5.2.3), and open each that could be ours without naming a term: a crash, a hang, a leak, lost data, a security hole. Never sample: with too many hits, narrow the term, not the dates, and give each query with its count. Each one that names the version or a term gets a line: it reaches us or why not, and the release that fixes it. Closed is not fixed: find the fix and check that the version we land on contains it.
+- **Issues**: opened since the first release in the range, open or closed. Search for the new version, and for each symbol, option and error text in the usage map. Then list the titles of all issues opened since the release line we land on began (5.2.0 for 5.2.3), and open each that could be ours without naming a term: a crash, a hang, a leak, lost data, a security hole. Never sample: with too many hits, narrow the term, or split the dates into windows that together cover them all, and give each query with its count. Each one that names the version or a term gets a line: it reaches us or why not, and the release that fixes it. Closed is not fixed: find the fix and check that the version we land on contains it.
 - **An issue that reaches us and is not fixed in that version makes this proof `failed`**, however rare it is said to be. Two things clear it: the version we run today has it too, so the update changes nothing, or you ran the issue's own trigger on our configuration, more times than its reported rate needs, and it did not happen. An issue only that run can settle does not stop the work.
-- **Later releases**: read the notes of every release after the one we land on. If one fixes something the range introduced and it reaches us, that later version is the fix.
+- **Later releases**: read the notes of every release after the one we land on. If one fixes something the range introduced and it reaches us, that later version is the fix, once it is past the age floor. Until then it is a hold until that date.
 
 ```bash
 gh api -X GET --paginate search/issues -f per_page=100 -f q='repo:<owner>/<repo> is:issue created:>=<date> "<version or symbol>"' \
@@ -63,7 +63,7 @@ Take the rows of the usage map a change in the range reaches, and one smoke test
 
 It counts for the gates of "Base and neighbours" too when it ran on the current base. A green check you did not trace is still not evidence.
 
-When the map's one row is a declaration nobody uses, the test is that install, build and tests also pass with the declaration removed.
+When the map's one row is a declaration nobody uses, the test is that install, type-check, lint, build and tests also pass with the declaration removed.
 
 For a library with types, our call sites also type-check against the new version. Types nobody checked make this row `missing`.
 
@@ -92,7 +92,7 @@ A stateless component whose rendered output is byte-identical apart from its ver
 
 List what runs only after the merge and uses the updated thing: workflows on `push`, tags, `release`, `schedule` or `workflow_dispatch`, and whatever deploys from the base branch. For each, run its command as far as it goes without effect, on the new version: a build, a render diff, a plan, a dry run, a schema check of the manifests. Say which environments the merge reaches at once. Work you cannot rehearse is `missing` when a change in the range reaches it.
 
-**A package we publish** carries the update to its users. When its published types or peers mention the dependency and the update is a major (a minor under 0.x), pack it from the base and from the head. Type-check each in a scratch project that stays on the old major and passes the dependency's objects to our exports. If only the base's passes, this proof is `failed`; the usual fix is a peer range that spans both majors, or a release declared breaking.
+**A package we publish** carries the update to its users. When its published types or peers mention the dependency and the update is a major (a minor under 0.x), pack it from the base and from the head. Type-check each in a scratch project that stays on the old major and passes the dependency's objects to our exports. If only the base's passes, this proof is `failed`, and the usual fix is a peer range that spans both majors. If the release is declared breaking, a consumer on the new major has to pass instead. If the base's does not pass either, the project is wrong and proves nothing.
 
 A rehearsal that installs without our lockfile pulls versions Trust never saw: give that install the age floor too (`npm install --before <date>`, `bun install --minimum-release-age <seconds>`).
 
