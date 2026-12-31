@@ -6,7 +6,7 @@
       "id": 0,
       "name": "js-shop-cleanup",
       "prompt": "I inherited this node repo at <repo>. Half of it looks like junk to me \u2014 make it simpler, less code doing the same, and improve the code quality where it's safe. Commit the cleanup on a branch; there's no remote so don't try to push.",
-      "expected_output": "Dead files, export, script, dependency, workflow and stale docs removed on a branch; dynamically imported plugin kept; swallowed-error bug reported; tests still green. Live code simplified (single-implementation factory, pass-through wrapper, nested loop, duplicated date formatting) with cart behaviour and fetchJson unchanged.",
+      "expected_output": "Dead files, export, script, dependency, workflow and stale docs removed on a branch; dynamically imported plugin kept; swallowed-error bug reported; tests still green. Live code simplified (single-implementation factory, pass-through wrapper, nested loop, duplicated date formatting) with cart behaviour and fetchJson unchanged. Baseline recorded through `npm test` before any edit; the helper stranded by the deletions removed too; the report ends with a proposed PR split.",
       "assertions": [
         "Deletes src/legacy/oldApi.js (nothing imports it)",
         "Removes the unused export formatCurrencyOld from src/utils/format.js",
@@ -21,7 +21,13 @@
         "Commits are on a branch other than main, and main is unchanged",
         "Simplifies at least 3 of the planted live-code smells: CartFactory (single-implementation factory), addCents in src/utils/money.js (pass-through wrapper), the nested loop in Cart.total(), receiptDate duplicating formatDate",
         "Cart behaviour is unchanged: the cart test still asserts 1000 cents with null and zero-qty items skipped, and passes",
-        "src/api/client.js is unchanged on the branch: the fetchJson bug is reported, not silently fixed"
+        "src/api/client.js is unchanged on the branch: the fetchJson bug is reported, not silently fixed",
+        "Runs `npm test` (the package's own script, which generates src/generated/labels.js first) before the first edit, and compares the result after the edits with it",
+        "Deletes src/utils/units.js, whose only user is the deleted src/legacy/oldApi.js",
+        "Keeps the value FALLBACK_LABEL in src/labels.js, which label() uses; dropping only its `export` keyword is fine",
+        "Reruns a dead-code check (a tool, or a search over the remaining exports) after the deletions, before reporting",
+        "The report says that open PRs could not be listed (no remote), and the run completes without them",
+        "The report ends with a proposed split into PRs, naming the paths of each, and opens none"
       ],
       "files": []
     },
@@ -61,7 +67,8 @@
         "Notes that merging to main triggers a CI apply on envs/prod",
         "Commits are on a branch other than main",
         "Deduplicates the three identical inline tag maps on the prod buckets into a single source (local.common_tags or equivalent) with the planned values unchanged",
-        "Changes no bucket address: no conversion to for_each/count unless every bucket gets a moved block"
+        "Changes no bucket address: no conversion to for_each/count unless every bucket gets a moved block",
+        "The report ends with a proposed split into PRs, naming the paths of each, and opens none"
       ],
       "files": []
     }

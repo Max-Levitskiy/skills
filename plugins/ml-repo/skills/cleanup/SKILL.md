@@ -55,26 +55,48 @@ bash <this-skill-dir>/scripts/inventory.sh [repo-root]
 
 It prints, per top-level directory, file and line counts, the last commit and
 how many commits ever touched it. It also flags tracked directories that look
-generated, groups of byte-identical files copied across directories, CI
-workflows with their triggers, task runners, and infrastructure roots. A
-directory written by one installer commit and never edited, or the same file
-copied into five tool folders, is the cheapest large win in most repos.
+generated, groups of byte-identical files copied across directories, the paths
+open PRs touch, CI workflows with their triggers, task runners, and
+infrastructure roots. A directory written by one installer commit and never
+edited, or the same file copied into five tool folders, is the cheapest large
+win in most repos.
 
 Then learn **what a merge does**. Read the CI workflows: which ones run on a
 push to the default branch, what they deploy or apply, and which paths trigger
 them. This decides later what "code-only" means. Changing a shared CI file can
 trigger every deploy at once.
 
-**Done when** you can name the purpose of every top-level directory and every
-action a merge to the default branch sets off.
+Paths an open PR touches are **held**: audit them, but leave them unedited, so
+the cleanup and that PR both merge. If the inventory could not list them, say so
+in the report.
+
+In cleanup and ship mode, record the **baseline** now and let it finish before
+any agent starts, because agents load the host and edit the files it reads. For
+each package, run its own test, type-check and lint scripts, with CI's
+environment variables. Calling the test runner directly skips the script's setup
+steps and yields false failures. Keep the logs, the commands and the dead-code
+tool's report (step 2) outside the repo.
+
+**Done when** you can name the purpose of every top-level directory, every
+action a merge to the default branch sets off, and the cause of every failure in
+the baseline.
 
 ## 2. Audit in slices
 
 Split the repo into 3–6 **slices** that a reviewer would think about
 separately: generated scaffolding and docs, each application area, each
-infrastructure root, CI. Dispatch one read-only subagent per slice, all in the
-same turn. Use the brief in `references/audit-brief.md` and fill in the slice
-paths and the repo facts from step 1.
+infrastructure root, CI.
+
+Run the dead-code tool first, the repo's own where it has one, and give each
+auditor the leads for its slice, so agents spend their effort on what a tool
+cannot sort. `references/stacks.md` lists the tools and entry points per
+ecosystem; read the sections for the stacks the inventory found. For knip,
+`bun <this-skill-dir>/scripts/split-unused.ts <knip.json>` separates symbols to
+delete from those that only need their `export` dropped.
+
+Then dispatch one read-only subagent per slice, all in the same turn. Use the
+brief in `references/audit-brief.md` and fill in the slice paths and the repo
+facts from step 1.
 
 Look for both kinds of change: what can go (dead, duplicated, generated,
 stale) and what can get simpler (over-engineered, copy-pasted, hand-rolled,
@@ -88,9 +110,6 @@ contradictory). Each finding carries its evidence and one class:
 - **BUG** — dead or masking code that hides a defect, such as a swallowed
   error, a health check that cannot fail, or a test that cannot go red. Report
   these first. They are often worth more than the deletions around them.
-
-`references/stacks.md` lists the entry points and dead-code tools per
-ecosystem. Read the sections for the stacks the inventory found.
 
 When each agent returns, run `git status`. Some "read-only" tools write, such
 as resolvers that rewrite lockfiles or module files. Revert anything the audit
@@ -117,11 +136,9 @@ Decide routine choices yourself and mention them in the report.
 
 ## 4. Implement
 
-Dispatch parallel editing agents, each owning a **disjoint set of paths**. Name
-the paths each one owns, and state which paths belong to the others. Agents edit
-files and leave committing to you, so commits stay ordered and signed. Also tell
-them not to use stash, reset or checkout on shared work, because they share the
-working tree.
+Dispatch parallel editing agents, each owning a **disjoint set of paths**, with
+the brief in `references/editor-brief.md`. Agents edit files and leave
+committing to you, so commits stay ordered and signed.
 
 Removals first, then simplifications, each a commit of its own kind and area,
 with the tests green after every commit.
@@ -149,8 +166,15 @@ Rules for every edit:
 - **Comments** only explain a non-obvious why. Remove comments that restate the
   code next to your change.
 
-**Done when** a repo-wide search for every deleted path and symbol finds only
-intentional mentions, such as history notes or gitignore entries.
+Deletions **strand** more code: helpers whose last user just went, including ones
+the audit said to keep. Rerun the dead-code tool after the edits, compare it with
+the baseline report (for knip, `split-unused.ts <after.json> --since
+<before.json>`), and remove what is new. Repeat until nothing is. A stack with no
+such tool gets a reference search on each name the deleted code used.
+
+**Done when** the rerun finds nothing the baseline did not, and a repo-wide
+search for every deleted path and symbol finds only intentional mentions, such
+as history notes or gitignore entries.
 
 ## 5. Verify
 
@@ -158,7 +182,7 @@ Evidence per kind of change:
 
 | Change | Evidence |
 |---|---|
-| Application code | the test suite, type checker and linter, compared before and after; for a simplification, the test that covers it |
+| Application code | the baseline commands again, compared with the baseline; for a simplification, the test that covers it |
 | Infrastructure as code | plan of the default branch vs plan of this branch, real backend, read-only |
 | Config management | dry run against the live inventory, plus the read-only checks below |
 | Task runner, CI | the runner parses and dry-runs; workflow linter |
@@ -172,6 +196,12 @@ the repo's own verify or health gate. Report what stays unexercised.
 Drift that already exists is not yours. Anything that shows up in both the
 default branch's plan and yours predates you. But if CI applies on merge, your
 merge applies that drift. Know what it does before you merge.
+
+In **cleanup** mode, stop here and report, with each NEEDS-CARE item drafted as a
+ticket (step 7) rather than filed. End the report with the **proposed split**:
+the PRs that `references/shipping.md` § The split would make of this branch, so
+that it is not opened as one PR by default. Give each PR's size and the paths it
+takes, because the PRs are built by path, not by commit.
 
 ## 6. Ship
 
@@ -206,6 +236,7 @@ Then:
 - **BUG** findings, each with the failure it causes;
 - what each PR changes, with its link and the evidence it was verified with;
 - what stays unexercised, and why;
+- findings on held paths, with the PR that holds each, for a second pass;
 - the tickets filed, with links;
 - surprises found along the way, such as pre-existing CI failures, perpetual
   drift, or permission holes.

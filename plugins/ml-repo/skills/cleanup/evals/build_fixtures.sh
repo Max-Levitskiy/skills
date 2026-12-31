@@ -544,6 +544,55 @@ test('cart total skips empty and zero-qty items', () => {
 EOF
 g add -A; commit "2025-07-01T10:00:00" "cart"
 
+# v3: a test script with a setup step, a helper only dead code uses, an export used only in its file
+cat > scripts/build-labels.js <<'EOF'
+import { mkdirSync, writeFileSync } from 'node:fs';
+const dir = new URL('../src/generated/', import.meta.url);
+mkdirSync(dir, { recursive: true });
+writeFileSync(new URL('labels.js', dir), `export default ${JSON.stringify({ cart: 'Cart', total: 'Total' })};\n`);
+EOF
+cat > src/labels.js <<'EOF'
+import labels from './generated/labels.js';
+
+export const FALLBACK_LABEL = '?';
+
+export function label(key) {
+  return labels[key] ?? FALLBACK_LABEL;
+}
+EOF
+cat > src/utils/units.js <<'EOF'
+export function centsToUnits(cents) {
+  return cents / 100;
+}
+EOF
+cat > test/labels.test.js <<'EOF'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { label } from '../src/labels.js';
+test('label falls back', () => assert.deepEqual([label('cart'), label('nope')], ['Cart', '?']));
+EOF
+bun run - <<'EOF'
+async function sub(path: string, ...pairs: [string, string][]) {
+  let text = await Bun.file(path).text();
+  for (const [from, to] of pairs) {
+    if (!text.includes(from)) throw new Error(`${path}: no ${from}`);
+    text = text.replace(from, () => to);
+  }
+  await Bun.write(path, text);
+}
+await sub("package.json",
+  ['"start": "node', '"build:labels": "node scripts/build-labels.js",\n    "start": "npm run build:labels && node'],
+  ['"test": "node', '"test": "npm run build:labels && node']);
+await sub("src/index.js",
+  ["\nconst plugins", "import { label } from './labels.js';\n\nconst plugins"],
+  ["cart.total()", "label('total'), cart.total()"]);
+await sub("src/legacy/oldApi.js",
+  ["// v1 REST", "import { centsToUnits } from '../utils/units.js';\n\n// v1 REST"],
+  ["o.total_cents / 100", "centsToUnits(o.total_cents)"]);
+EOF
+echo 'src/generated/' >> .gitignore
+g add -A; commit "2025-07-02T10:00:00" "labels"
+
 cd "$B"
 cat > ledger/store.py <<'EOF'
 from abc import ABC, abstractmethod

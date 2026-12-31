@@ -42,6 +42,9 @@ pkg@version`) so the repo is not modified.
   by tools.
 - Tools: `npx knip` (unused files, exports, dependencies), `npx depcheck`,
   `npx ts-prune`, and `tsc --noEmit` for leftovers that no longer type-check.
+- Most exports knip calls unused are still used in their own file. Sort them:
+  `npx knip --reporter json > <file outside the repo>` (it exits 1 when it finds
+  anything), then `bun <this-skill-dir>/scripts/split-unused.ts <file>`.
 - Dynamic reach: `import()` with template strings, `require(variable)`,
   framework conventions (`pages/`, `app/`), and plugin arrays in config.
 

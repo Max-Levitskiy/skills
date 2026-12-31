@@ -16,6 +16,9 @@ READ-ONLY. Edit nothing. If a tool you run writes files (lockfile or module
 resolvers, formatters, code generators), revert those files before you finish
 and say so.
 
+Leads from the dead-code tool for your slice: <paste>. Confirm or refute each
+one; spend the rest of your effort on what a tool cannot see.
+
 Your slice: <paths>. Other slices cover <paths>; mention findings there only in
 a short "out of slice" note.
 
@@ -37,6 +40,9 @@ Classify each finding:
   delete would destroy, and the safe path (`removed`/`moved` block, deprecation);
 - BUG: dead or masking code that hides a defect (swallowed error, check that
   cannot fail, unreachable rollback). Give the concrete failure scenario.
+
+Open PRs hold the paths listed in <paths file from the inventory, or "none">.
+Mark a finding that needs an edit to one of them HELD, next to its class.
 
 Report a ranked list. Each item has: path:line, what it is, evidence, class,
 proposed action (delete X / merge A and B into a loop / inline Y), the test
