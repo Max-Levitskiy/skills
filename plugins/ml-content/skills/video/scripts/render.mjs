@@ -1,7 +1,7 @@
 // Plays a recording through assets/stage.html frame by frame and pipes the pictures to ffmpeg.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,12 +9,15 @@ import { chromium, ffmpeg } from "./toolchain.mjs";
 import { readingTime } from "./record.mjs";
 
 const FPS = 30;
+const VOICE = fileURLToPath(new URL("./voice.ts", import.meta.url)), VOICE_RATE = 48000;
 const STAGE = fileURLToPath(new URL("../assets/stage.html", import.meta.url));
 
-export async function render(board, format, dir, { root, music }) {
+export async function render(board, format, dir, { root, music, voice, cwd }) {
   const source = join(dir, "timeline.json");
   if (!existsSync(source)) throw new Error(`Nothing filmed for ${format.name}. Run: node studio.mjs record <storyboard> --format ${format.name}`);
-  const log = JSON.parse(readFileSync(source, "utf8"));
+  let log = JSON.parse(readFileSync(source, "utf8"));
+  const speech = voice && speak(board, log, join(root, "out", "voice"), cwd);
+  if (speech) log = speech.log;
   const asset = (path) => {
     if (!path || /^(https?|data|file):/.test(path)) return path;
     const full = resolve(root, path);
@@ -27,7 +30,8 @@ export async function render(board, format, dir, { root, music }) {
     ...log, format: format.name, size: format.size, window: format.window, base: pathToFileURL(dir + "/").href,
     focus: log.focus.map((f) => ({ ...f, hard: !f.box && starts.has(f.t) })),
     cutList: log.cuts.map((t) => ({ t })), clickList: log.clicks.map((t) => ({ t })),
-    intro: card(board.intro), outro: card(board.outro),
+    intro: card(board.intro && { ...board.intro, ...(speech && { seconds: speech.introSeconds }) }),
+    outro: card(board.outro && { ...board.outro, ...(speech && { seconds: speech.outroSeconds }) }),
     brand: { ...board.brand, logo: asset(board.brand.logo), fontCss: (board.brand.fontCss || []).map(asset) },
   };
 
@@ -41,6 +45,7 @@ export async function render(board, format, dir, { root, music }) {
     };
     const stages = await Promise.all(Array.from({ length: log.rehearsal ? 1 : Math.min(4, Math.max(1, cpus().length >> 1)) }, open));
     const { start, total, notes } = stages[0].info;
+    if (speech) notes.push(...speech.notes);
     const count = Math.round(total * FPS);
     const picture = async (stage, time) => {
       const sig = await stage.page.evaluate((t) => window.seek(t), time);
@@ -56,11 +61,10 @@ export async function render(board, format, dir, { root, music }) {
     }
 
     const name = `${board.name}-${format.name}.mp4`, output = join(root, name);
-    const sound = music
-      ? ["-stream_loop", "-1", "-i", resolve(root, music), "-af", `afade=t=in:d=0.6,afade=t=out:st=${Math.max(0, total - 1.5)}:d=1.5`]
-      : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]; // some networks reject a file with no audio track
+    const track = speech?.cues.length && voiceTrack(speech.cues, { start, film: log.duration, total, dir });
+    const sound = soundtrack({ track, music: music && resolve(root, music), total });
     const encoder = spawn(ffmpeg(), ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", FPS, "-i", "-", ...sound,
-      "-map", "0:v", "-map", "1:a", "-t", total.toFixed(3), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+      "-map", "0:v", "-t", total.toFixed(3), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
       "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-profile:v", "high", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", output].map(String), { stdio: ["pipe", "inherit", "inherit"] });
     const closed = once(encoder, "close");
     encoder.stdin.on("error", () => {}); // a dead encoder is reported by its exit code
@@ -98,6 +102,41 @@ export async function render(board, format, dir, { root, music }) {
   } finally {
     await browser.close();
   }
+}
+
+// Words for every caption and card, and the timeline held long enough to say them. Runs in the
+// caller's folder, so the product repository's own voice settings apply.
+function speak(board, log, dir, cwd) {
+  const { status, stdout, error } = spawnSync("bun", [VOICE], {
+    input: JSON.stringify({ log, intro: board.intro, outro: board.outro, spoken: board.spoken, dir }),
+    cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "inherit"],
+  });
+  if (error?.code === "ENOENT") throw new Error("--voice needs Bun: https://bun.sh");
+  if (error) throw error;
+  if (status) throw new Error("The voice could not be made, so nothing was rendered. Without --voice the video renders silent.");
+  return JSON.parse(stdout);
+}
+
+function voiceTrack(cues, { start, film, total, dir }) {
+  const samples = Buffer.alloc(Math.ceil(total * VOICE_RATE) * 2), from = { intro: 0, film: start, outro: start + film };
+  for (const { part, t, pcm } of cues) readFileSync(pcm).copy(samples, Math.round((from[part] + t) * VOICE_RATE) * 2);
+  const file = join(dir, "voice.pcm");
+  writeFileSync(file, samples);
+  return file;
+}
+
+// ffmpeg's inputs and filters for the sound: music, a voice, music that dips under a voice, or silence.
+function soundtrack({ track, music, total }) {
+  const fades = `afade=t=in:d=0.6,afade=t=out:st=${Math.max(0, total - 1.5)}:d=1.5`;
+  const musicIn = ["-stream_loop", "-1", "-i", music], voiceIn = ["-f", "s16le", "-ar", VOICE_RATE, "-ac", 1, "-i", track];
+  const level = "loudnorm=I=-16:TP=-1.5,aresample=48000,aformat=channel_layouts=stereo";
+  if (track && music) return [...voiceIn, ...musicIn, "-filter_complex",
+    `[1:a]${level},asplit[voice][key];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.5,${fades}[music];` +
+    "[music][key]sidechaincompress=threshold=0.02:ratio=8:attack=40:release=600[bed];" +
+    "[voice][bed]amix=inputs=2:duration=longest,volume=2,alimiter=limit=0.95[sound]", "-map", "[sound]"]; // amix halves its inputs
+  if (track) return [...voiceIn, "-filter_complex", `[1:a]${level}[sound]`, "-map", "[sound]"];
+  if (music) return [...musicIn, "-af", fades, "-map", "1:a"];
+  return ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "1:a"]; // some networks reject a file with no audio track
 }
 
 // Labelled stills: how each scene opens, a look every few seconds, and how each caption ends.

@@ -1,0 +1,20 @@
+{
+  "//": "Example only. Write it with `agent-config write content-video --layer global`, never by hand,",
+  "//1": "or change any value in the /agent-config pane. Never put an API key in here, only a reference",
+  "//2": "to where it lives. `agent-config describe content-video` lists every key with its default.",
+
+  "voice": { "provider": "openrouter" },
+  "openrouter": { "model": "fish-audio/drama-3", "voice": "" },
+  "credentials": {
+    "openrouterKey": { "source": "1password", "ref": "op://Vault/OpenRouter API key/credential" },
+    "//fishAudioKey": "provider fish-audio reads this key instead; any credential source works:",
+    "//fishAudioKey-env": { "source": "env", "var": "FISH_AUDIO_API_KEY" }
+  },
+
+  "//providers": "Replace the openrouter block with the one for your provider; none and say need nothing.",
+  "//fishAudio": { "model": "drama-3", "voice": "" },
+  "//kokoro": { "url": "http://127.0.0.1:3030/v1/audio/speech", "voice": "af_bella" },
+  "//selfHosted": { "url": "http://gpu-box:8091/v1/audio/speech", "model": "fishaudio/drama-3", "voice": "" },
+
+  "video": { "format": "landscape", "folder": "~/Videos/whats-new" }
+}
