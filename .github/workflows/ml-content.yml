@@ -1,0 +1,43 @@
+name: ml-content
+
+# ml-voice and ml-agent-config too: the voice tests compare the files shared with the one and read
+# their settings through the other.
+on:
+  pull_request:
+    paths: &paths
+      - plugins/ml-content/**
+      - plugins/ml-voice/agent-config.json
+      - plugins/ml-voice/scripts/**
+      - plugins/ml-agent-config/**
+      - .github/workflows/ml-content.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: video (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: film
+            run: node --test plugins/ml-content/skills/video/scripts/*.test.mjs
+          - suite: voice
+            run: bun test ml-content/skills/video/scripts/voice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install Chromium and ffmpeg
+        run: node plugins/ml-content/skills/video/scripts/studio.mjs setup
+      - run: ${{ matrix.run }}

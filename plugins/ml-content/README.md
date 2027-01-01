@@ -46,5 +46,5 @@ The CLI also works alone: `node skills/video/scripts/studio.mjs --help`. The
 format. Screen capture is at twice the page size, so zooms stay sharp.
 
 Run `node --test plugins/ml-content/skills/video/scripts/*.test.mjs` for the end-to-end
-test. It films a small local page in each format. `bun test ./plugins/ml-content/skills/video/scripts/voice`
+test. It films a small local page in each format. `bun test ml-content/skills/video/scripts/voice`
 covers the voice, against a fake speech server.
