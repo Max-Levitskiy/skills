@@ -15,6 +15,9 @@ export default {
   },
   intro: { kicker: "New in Acme", title: "Shared boards", sub: "Plan together, live.", art: "art.png" },
   outro: { title: "Try it today", sub: "acme.com" },
+  spoken: {                                   // what `render --voice` says over each caption
+    "Invite anyone to a board.": "Working with someone new? Type their email, and they're on your board.",
+  },
   hide: [".cookie-banner", "#dev-toolbar"],   // CSS selectors removed from every page
   context: { storageState: "auth.json" },     // Playwright context options for every actor
   colorScheme: "dark",
@@ -42,6 +45,18 @@ stays readable. `intro`, `outro`, `art`, `hide`, `context` and `colorScheme` are
 optional. A card takes `seconds` (default 3.5) and `artFor: { vertical: "tall.png" }`
 when formats need different art. `viewport: { landscape: [1440, 810] }` overrides
 the filmed page size.
+
+## The voice
+
+`render --voice` speaks a line over every caption and card. `spoken` maps a caption's exact
+text to the words said over it, and a card takes its own: `outro: { title: "Try it today",
+sub: "acme.com", spoken: "Try it today, at acme dot com." }`. Without words of its own a
+caption is read as written, and a card's title is. `spoken: false`, or `false` for a caption,
+keeps that one silent.
+
+Each line starts with its caption. When it runs longer, the picture the caption ends on
+is held until it is done; cards stay up longer the same way. `spoken` is read at render
+time, so only a changed caption needs filming again.
 
 ## The camera
 

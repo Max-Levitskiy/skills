@@ -20,11 +20,12 @@ const USAGE = `node studio.mjs <command>
   rehearse <storyboard.mjs>          run every scene quickly, save review stills
   record <storyboard.mjs>            film it
   render <storyboard.mjs>            compose the last recording into <name>-<format>.mp4 and review stills
-Options: --format landscape|square|vertical (default landscape)   --music <file> (render)   --state <state.json> (look)`;
+Options: --format landscape|square|vertical (default landscape)   --music <file> (render)   --voice (render: speak it, needs Bun)
+         --state <state.json> (look)`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { format: { type: "string", default: "landscape" }, music: { type: "string" }, state: { type: "string" }, help: { type: "boolean", short: "h" } },
+  options: { format: { type: "string", default: "landscape" }, music: { type: "string" }, voice: { type: "boolean" }, state: { type: "string" }, help: { type: "boolean", short: "h" } },
 });
 const [command, file, target] = positionals;
 
@@ -51,11 +52,11 @@ async function main() {
   if (!["rehearse", "record", "render"].includes(command) || !file || !format) throw new Error(USAGE);
   const path = resolve(file);
   if (!existsSync(path)) throw new Error(`No storyboard at ${path}`);
-  const root = dirname(path);
+  const root = dirname(path), cwd = process.cwd();
   process.chdir(root);
   const board = (await import(pathToFileURL(path))).default;
   const dir = join(root, "out", command === "rehearse" ? `rehearsal-${format.name}` : format.name);
-  if (command === "render") return render(board, format, dir, { root, music: values.music });
+  if (command === "render") return render(board, format, dir, { root, music: values.music, voice: values.voice, cwd });
   const log = await record(board, format, dir, { rehearse: command === "rehearse" });
   if (log.rehearsal) await render(board, format, dir, { root });
   console.log(`${command === "rehearse" ? "Rehearsed" : "Filmed"} ${log.scenes.length} scenes, ${log.captions.length} captions, ${log.duration.toFixed(1)} s in ${dir}`);

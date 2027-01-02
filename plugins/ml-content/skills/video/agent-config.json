@@ -1,0 +1,167 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Max-Levitskiy/skills/main/plugins/ml-agent-config/agent-config.schema.json",
+  "version": 2,
+  "name": "content-video",
+  "schema": {
+    "version": 1,
+    "keys": {
+      "voice.provider": {
+        "description": "Who speaks the narration of a video: none (videos stay silent), fish-audio (Fish Audio API, drama-3 and the S2 models), openrouter (OpenRouter speech API), kokoro (local Kokoros server, free), self-hosted (your own OpenAI-shaped speech server), or say (macOS built-in)",
+        "layer": "global",
+        "enum": [
+          "none",
+          "fish-audio",
+          "openrouter",
+          "kokoro",
+          "self-hosted",
+          "say"
+        ]
+      },
+      "video.format": {
+        "description": "The format to film when the request names none: landscape (X, LinkedIn, YouTube), square (feeds) or vertical (Reels, Shorts, TikTok)",
+        "layer": "global",
+        "default": "landscape",
+        "enum": [
+          "landscape",
+          "square",
+          "vertical"
+        ]
+      },
+      "video.folder": {
+        "description": "Where videos and the record of what each one covered are kept, one folder per site",
+        "layer": "global",
+        "default": "~/Videos/whats-new",
+        "type": "string"
+      }
+    },
+    "groups": [
+      {
+        "when": {
+          "voice.provider": "fish-audio"
+        },
+        "keys": {
+          "credentials.fishAudioKey": {
+            "description": "Where your Fish Audio API key lives (fish.audio → Developers). API credit is billed apart from platform credit. A reference, never the key",
+            "layer": "global"
+          },
+          "fishAudio.model": {
+            "description": "Fish Audio model, sent as the model header: drama-3 (most expressive), s2.1-pro, s2-pro, or s2.1-pro-free (no API credit needed)",
+            "layer": "global",
+            "default": "drama-3",
+            "enum": [
+              "drama-3",
+              "s2.1-pro",
+              "s2-pro",
+              "s2.1-pro-free"
+            ]
+          },
+          "fishAudio.voice": {
+            "description": "Fish Audio voice model id (reference_id) from fish.audio's library; pick one by name from the list, or leave empty for the default voice",
+            "layer": "global",
+            "default": "",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts",
+              "search": "server"
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "voice.provider": "openrouter"
+        },
+        "keys": {
+          "credentials.openrouterKey": {
+            "description": "Where your OpenRouter API key lives (openrouter.ai → Keys). A reference, never the key",
+            "layer": "global"
+          },
+          "openrouter.model": {
+            "description": "OpenRouter speech model id; the list shows each one's price and how many voices it has",
+            "layer": "global",
+            "default": "fish-audio/drama-3",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts"
+            }
+          },
+          "openrouter.voice": {
+            "description": "The model's provider-specific voice id: the list holds the voices the chosen model names (Fish Audio's library for a fish-audio model); empty uses its default",
+            "layer": "global",
+            "default": "",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts",
+              "search": "server"
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "voice.provider": "kokoro"
+        },
+        "keys": {
+          "kokoro.url": {
+            "description": "Kokoro's OpenAI-shaped speech endpoint",
+            "layer": "global",
+            "default": "http://127.0.0.1:3030/v1/audio/speech",
+            "type": "string"
+          },
+          "kokoro.voice": {
+            "description": "Kokoro voice name, picked from what the server lists, or a mix such as af_sky.4+af_nicole.6",
+            "layer": "global",
+            "default": "af_bella",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts"
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "voice.provider": "self-hosted"
+        },
+        "keys": {
+          "selfHosted.url": {
+            "description": "Your server's OpenAI-shaped speech endpoint, such as http://gpu-box:8091/v1/audio/speech",
+            "layer": "global",
+            "type": "string"
+          },
+          "selfHosted.model": {
+            "description": "The model name your server serves",
+            "layer": "global",
+            "default": "fishaudio/drama-3",
+            "type": "string"
+          },
+          "selfHosted.voice": {
+            "description": "Voice id your server takes, listed from its /v1/audio/voices where it has one; empty uses its default",
+            "layer": "global",
+            "default": "",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts"
+            }
+          }
+        }
+      },
+      {
+        "when": {
+          "voice.provider": "say"
+        },
+        "keys": {
+          "say.voice": {
+            "description": "macOS voice name, as `say -v '?'` lists them; empty uses the system voice",
+            "layer": "global",
+            "default": "",
+            "type": "string",
+            "choices": {
+              "script": "scripts/voices.ts"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
